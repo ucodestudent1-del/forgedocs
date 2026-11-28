@@ -1,9 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
-import { cacheIncrement, getRedisClient } from "@/lib/cache"
+import { getRedisClient } from "@/lib/cache"
 import { getClientIdentifier } from "@/lib/client-identifier"
 import logger from "@/lib/logger"
-
-const FAIL_OPEN = false
 
 const FAIL_OPEN_ENDPOINTS = new Set([
   "/api/health",
@@ -116,7 +114,7 @@ if (typeof setInterval !== "undefined") {
     // LRU eviction if still over limit
     if (slidingWindowMemoryStore.size > MAX_MEMORY_ENTRIES) {
       const sorted = Array.from(slidingWindowMemoryStore.entries()).sort(
-        (a, b) => b[1][b[1].length - 1]?.timestamp ?? 0 - (a[1][a[1].length - 1]?.timestamp ?? 0)
+        (a, b) => (b[1][b[1].length - 1]?.timestamp ?? 0) - (a[1][a[1].length - 1]?.timestamp ?? 0)
       )
       const toDelete = sorted.slice(0, slidingWindowMemoryStore.size - MAX_MEMORY_ENTRIES)
       toDelete.forEach(([key]) => slidingWindowMemoryStore.delete(key))
@@ -176,14 +174,11 @@ export async function checkRateLimit(identifier: string, config: RateLimitConfig
       allowed = result[0] === 1
       count = result[1]
     } catch {
-      // Redis unavailable — behavior depends on FAIL_OPEN
-      const isAuthEndpoint = pathname.includes("/api/auth/")
-      const shouldFailOpen =
-        FAIL_OPEN_ENDPOINTS.has(pathname) ||
-        (!isAuthEndpoint && process.env.RATE_LIMIT_FAIL_OPEN === "true")
+      // Redis unavailable — fail closed by default, only fail open for explicitly allowed endpoints
+      const shouldFailOpen = FAIL_OPEN_ENDPOINTS.has(pathname)
 
       if (shouldFailOpen) {
-        logger.warn("Redis unavailable — rate limiter fail-open, allowing request", {
+        logger.warn("Redis unavailable — rate limiter fail-open for health endpoint", {
           redisKey,
           identifier,
         })

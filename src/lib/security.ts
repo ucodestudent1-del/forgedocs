@@ -85,16 +85,6 @@ export function validateFileMagicBytes(fileBytes: Uint8Array | Buffer, mimeType:
   return expectedSignatures.some((sig) => sig.every((byte, i) => bytes[i] === byte))
 }
 
-export function sanitizeHtml(html: string): string {
-  // Basic HTML sanitization - removes script tags, event handlers, etc.
-  return html
-    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, "")
-    .replace(/on\w+\s*=\s*["'][^"']*["']/gi, "")
-    .replace(/javascript:/gi, "")
-    .replace(/vbscript:/gi, "")
-    .replace(/data:/gi, "")
-}
-
 export function validateUUID(uuid: string): boolean {
   const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
   return uuidRegex.test(uuid)

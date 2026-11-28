@@ -6,6 +6,7 @@ import { parsePagination } from "@/lib/pagination"
 import { ConversionService } from "@/lib/services/conversion-service"
 import { conversionJobSchema, type ConversionType } from "@/lib/conversion"
 import { withErrorBoundary, createAppError } from "@/lib/api-error"
+import { extractIdempotencyKey, checkIdempotencyKey, storeIdempotencyResult } from "@/lib/idempotency"
 
 export const maxDuration = 300
 
@@ -85,6 +86,15 @@ export const POST = withErrorBoundary(async (req: Request): Promise<NextResponse
     throw createAppError("Unauthorized", 401, "UNAUTHORIZED")
   }
 
+  // Idempotency key support
+  const idempotencyKey = extractIdempotencyKey(req)
+  if (idempotencyKey) {
+    const existing = await checkIdempotencyKey(idempotencyKey, user.id)
+    if (existing?.response) {
+      return existing.response
+    }
+  }
+
   const service = new ConversionService(supabase)
   const body = await req.json()
   const parsed = conversionJobSchema.safeParse(body)
@@ -112,7 +122,11 @@ export const POST = withErrorBoundary(async (req: Request): Promise<NextResponse
     }
     try {
       const result = await service.convertUnit(numValue, category, source_format, target_format)
-      return NextResponse.json(result)
+      const response = NextResponse.json(result)
+      if (idempotencyKey) {
+        await storeIdempotencyResult(idempotencyKey, user.id, response)
+      }
+      return response
     } catch (err) {
       throw createAppError(err instanceof Error ? err.message : "Unit conversion failed", 400, "CONVERSION_FAILED")
     }
@@ -140,7 +154,11 @@ export const POST = withErrorBoundary(async (req: Request): Promise<NextResponse
         data,
         options
       )
-      return NextResponse.json(result)
+      const response = NextResponse.json(result)
+      if (idempotencyKey) {
+        await storeIdempotencyResult(idempotencyKey, user.id, response)
+      }
+      return response
     } catch (err) {
       throw createAppError(err instanceof Error ? err.message : "Metadata transformation failed", 400, "CONVERSION_FAILED")
     }
@@ -157,5 +175,9 @@ export const POST = withErrorBoundary(async (req: Request): Promise<NextResponse
     source_document_id: body.source_document_id,
   }, user.id)
 
-  return NextResponse.json({ job }, { status: 201 })
+  const response = NextResponse.json({ job }, { status: 201 })
+  if (idempotencyKey) {
+    await storeIdempotencyResult(idempotencyKey, user.id, response)
+  }
+  return response
 })

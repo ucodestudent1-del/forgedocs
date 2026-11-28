@@ -25,7 +25,7 @@ async function ensureEnvValidated(): Promise<void> {
     logger.error("Environment validation failed", {
       error: err instanceof Error ? err.message : String(err),
     })
-    envValidated = true
+    throw new Error(`Environment validation failed: ${err instanceof Error ? err.message : String(err)}`)
   }
 }
 

@@ -1,6 +1,10 @@
 import { z } from "zod"
-import { FormatRegistry, formatRegistry } from './conversion/format-registry'
+import { FormatRegistry } from './conversion/format-registry'
 import Decimal from "decimal.js"
+import * as jsYaml from "js-yaml"
+import * as xml2js from "xml2js"
+import { parse as csvParse } from "csv-parse/sync"
+import { stringify as csvStringify } from "csv-stringify/sync"
 
 /* ============================================================================
    Conversion Types
@@ -406,14 +410,11 @@ export async function transformMetadata(input: {
     if (sourceFormat === "json") {
       obj = data
     } else if (sourceFormat === "yaml") {
-      const jsYaml = require("js-yaml")
       obj = jsYaml.load(JSON.stringify(data)) as Record<string, unknown>
     } else if (sourceFormat === "xml") {
-      const xml2js = require("xml2js")
       const result = await xml2js.parseStringPromise(JSON.stringify(data))
       obj = result as Record<string, unknown>
     } else if (sourceFormat === "csv_meta") {
-      const csvParse = require("csv-parse/sync")
       const records = csvParse(JSON.stringify(data), { columns: true })
       obj = { records }
     } else {
@@ -429,14 +430,11 @@ export async function transformMetadata(input: {
       const indent = typeof options.indent === "number" ? options.indent : 2
       return JSON.stringify(obj, null, indent)
     } else if (targetFormat === "yaml") {
-      const jsYaml = require("js-yaml")
       return jsYaml.dump(obj)
     } else if (targetFormat === "xml") {
-      const xml2js = require("xml2js")
       const builder = new xml2js.Builder()
       return builder.buildObject(obj)
     } else if (targetFormat === "csv_meta") {
-      const csvStringify = require("csv-stringify/sync")
       const records = Array.isArray(obj.records) ? obj.records : [obj]
       return csvStringify(records, { header: true })
     } else {
@@ -500,10 +498,10 @@ export interface ConvertDocumentResult {
 
 // Server-side document conversion function
 export async function convertDocumentServer(
-  sourceContent: string,
-  sourceMimeType: string,
-  targetFormat: string,
-  options?: Record<string, unknown>
+  _sourceContent: string,
+  _sourceMimeType: string,
+  _targetFormat: string,
+  _options?: Record<string, unknown>
 ): Promise<ConvertDocumentResult> {
   // This is a placeholder - actual implementation is in the worker
   // The worker uses libreoffice and pdfjs-dist for actual conversion

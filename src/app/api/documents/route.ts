@@ -19,6 +19,7 @@ import {
   validateResourceAccountAccess,
   accountScope,
 } from "@/lib/account-authz"
+import { extractIdempotencyKey, checkIdempotencyKey, storeIdempotencyResult } from "@/lib/idempotency"
 import type { Database } from "@/types/database"
 
 const SUPABASE_TIMEOUT_MS = 10000
@@ -142,6 +143,15 @@ export const POST = withErrorBoundary(async (req) => {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
 
+  // Idempotency key support
+  const idempotencyKey = extractIdempotencyKey(req)
+  if (idempotencyKey) {
+    const existing = await checkIdempotencyKey(idempotencyKey, effectiveUser.id)
+    if (existing?.response) {
+      return existing.response
+    }
+  }
+
   const body = await req.json()
   const { title, description, template_id, account_id, encrypted, encrypted_content, encryption_key_wrapped, encryption_iv } = createDocSchema.parse(body)
 
@@ -249,5 +259,12 @@ export const POST = withErrorBoundary(async (req) => {
     user_id: effectiveUser.id,
   })
 
-  return NextResponse.json({ document: doc }, { status: 201 })
+  const response = NextResponse.json({ document: doc }, { status: 201 })
+
+  // Store idempotency result
+  if (idempotencyKey) {
+    await storeIdempotencyResult(idempotencyKey, effectiveUser.id, response)
+  }
+
+  return response
 })

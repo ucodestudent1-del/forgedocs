@@ -1,6 +1,5 @@
 /** @type {import('next').NextConfig} */
 const path = require("path")
-const crypto = require("crypto")
 const { sentryWebpackPlugin } = require("@sentry/webpack-plugin")
 const withBundleAnalyzer = require("@next/bundle-analyzer")({
   enabled: process.env.ANALYZE === "true",
@@ -8,17 +7,43 @@ const withBundleAnalyzer = require("@next/bundle-analyzer")({
 
 // Bundle size budgets (in bytes) - CI will fail if exceeded
 const BUNDLE_BUDGETS = {
-  total: 300 * 1024,      // 300 KB total JS
+  total: 300 * 1024,
   pages: {
-    "/": 100 * 1024,      // 100 KB for landing page
-    "/dashboard": 200 * 1024, // 200 KB for dashboard
-    "/pricing": 100 * 1024,   // 100 KB for pricing
+    "/": 100 * 1024,
+    "/dashboard": 200 * 1024,
+    "/pricing": 100 * 1024,
   },
 }
 
-function generateNonce() {
-  return crypto.randomUUID().replace(/-/g, "")
-}
+const securityHeaders = [
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "X-XSS-Protection", value: "1; mode=block" },
+  { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains; preload" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  {
+    key: "Permissions-Policy",
+    value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), magnetometer=(), gyroscope=(), accelerometer=()",
+  },
+  {
+    key: "X-Permitted-Cross-Domain-Policies",
+    value: "none",
+  },
+]
+
+const apiHeaders = [
+  ...(process.env.NEXT_PUBLIC_APP_URL
+    ? [{ key: "Access-Control-Allow-Origin", value: process.env.NEXT_PUBLIC_APP_URL }]
+    : []),
+  ...(process.env.NEXT_PUBLIC_APP_URL ? [{ key: "Access-Control-Allow-Credentials", value: "true" }] : []),
+  { key: "Access-Control-Allow-Methods", value: "GET,DELETE,PATCH,POST,PUT" },
+  { key: "Access-Control-Allow-Headers", value: "Content-Type, Authorization, X-CSRF-Token, X-Requested-With, Idempotency-Key" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Cache-Control", value: "private, no-store" },
+  ...securityHeaders,
+]
 
 const nextConfig = {
   assetPrefix: process.env.NEXT_PUBLIC_ASSET_PREFIX || "",
@@ -47,57 +72,17 @@ const nextConfig = {
     ],
   },
   async headers() {
-    const nonce = crypto.randomBytes(16).toString("base64")
-    const cspHeader = [
-      "default-src 'self'",
-      `script-src 'self' 'nonce-${nonce}'`,
-      `style-src 'self' 'nonce-${nonce}'`,
-      "img-src 'self' data: https:",
-      "font-src 'self'",
-      "connect-src 'self' https: wss:",
-      "frame-ancestors 'none'",
-      "base-uri 'self'",
-      "form-action 'self'",
-    ].join("; ")
-
     return [
       {
         source: "/api/:path*",
-        headers: [
-          ...(process.env.NEXT_PUBLIC_APP_URL
-            ? [{ key: "Access-Control-Allow-Origin", value: process.env.NEXT_PUBLIC_APP_URL }]
-            : []),
-          ...(process.env.NEXT_PUBLIC_APP_URL ? [{ key: "Access-Control-Allow-Credentials", value: "true" }] : []),
-          { key: "Access-Control-Allow-Methods", value: "GET,DELETE,PATCH,POST,PUT" },
-          { key: "Access-Control-Allow-Headers", value: "Content-Type, Authorization, X-CSRF-Token, X-Requested-With" },
-          { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "X-Frame-Options", value: "DENY" },
-          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          { key: "Content-Security-Policy", value: cspHeader },
-          { key: "X-CSP-Nonce", value: nonce },
-          { key: "Cache-Control", value: "private, no-store" },
-        ],
+        headers: apiHeaders,
       },
       {
         source: "/:path*",
         headers: [
-          { key: "X-Frame-Options", value: "DENY" },
-          { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "X-XSS-Protection", value: "1; mode=block" },
-          { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains; preload" },
-          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          { key: "Content-Security-Policy", value: cspHeader },
-          { key: "X-CSP-Nonce", value: nonce },
-          {
-            key: "Permissions-Policy",
-            value: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), magnetometer=(), gyroscope=(), accelerometer=()",
-          },
-          {
-            key: "X-Permitted-Cross-Domain-Policies",
-            value: "none",
-          },
           { key: "Cache-Control", value: "public, max-age=0, must-revalidate, stale-while-revalidate=300" },
           { key: "X-DNS-Prefetch-Control", value: "on" },
+          ...securityHeaders,
         ],
       },
       {
@@ -140,8 +125,6 @@ const nextConfig = {
       tslib: require.resolve("tslib"),
     }
 
-    // Handle node: protocol modules (ioredis uses node:diagnostics_channel)
-    // For client bundle, redirect node: built-ins to empty stub
     if (!isServer) {
       config.resolve.alias = {
         ...config.resolve.alias,
@@ -157,7 +140,6 @@ const nextConfig = {
         path: "empty-module-stub",
         os: "empty-module-stub",
       }
-      // Also add fallback for node: modules
       config.resolve.fallback = {
         ...config.resolve.fallback,
         "node:diagnostics_channel": false,
