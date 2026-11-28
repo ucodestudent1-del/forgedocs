@@ -126,6 +126,8 @@ const nextConfig = {
     config.resolve.alias = {
       ...config.resolve.alias,
       tslib: require.resolve("tslib"),
+      "csv-parse/sync": path.resolve(__dirname, "node_modules/csv-parse/lib/sync.js"),
+      "csv-stringify/sync": path.resolve(__dirname, "node_modules/csv-stringify/lib/sync.js"),
     }
 
     if (!isServer) {
