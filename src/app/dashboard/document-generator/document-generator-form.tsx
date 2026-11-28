@@ -1,9 +1,9 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useMemo } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { FileText, Save, Download, Plus } from "lucide-react"
+import { FileText, Save, Download, Plus, Search } from "lucide-react"
 import { TEMPLATE_LIBRARY, getTemplateById } from "@/lib/templateLibrary"
 import { DocumentGenerator } from "@/lib/document-generator"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -39,6 +39,8 @@ export default function DocumentGeneratorForm() {
   const [downloadUrl, setDownloadUrl] = useState<string | null>(null)
   const [serverTemplates, setServerTemplates] = useState<ServerTemplate[]>([])
   const [templatesLoaded, setTemplatesLoaded] = useState(false)
+  const [templateSearch, setTemplateSearch] = useState("")
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
 
   // Load system templates from server, fall back to TEMPLATE_LIBRARY
   useEffect(() => {
@@ -60,6 +62,15 @@ export default function DocumentGeneratorForm() {
     loadTemplates()
   }, [])
 
+  // Get unique categories from templates
+  const getTemplateCategories = () => {
+    const categories = new Set<string>()
+    templates.forEach((t) => {
+      if (t.category) categories.add(t.category)
+    })
+    return Array.from(categories)
+  }
+
   // Get available templates: server templates first, then TEMPLATE_LIBRARY fallback
   const getAvailableTemplates = () => {
     if (serverTemplates.length > 0) {
@@ -79,6 +90,16 @@ export default function DocumentGeneratorForm() {
   }
 
   const templates = getAvailableTemplates()
+
+  // Filter templates by search and category
+  const filteredTemplates = useMemo(() => {
+    return templates.filter((t: any) => {
+      const matchesSearch = t.name.toLowerCase().includes(templateSearch.toLowerCase()) ||
+        t.description.toLowerCase().includes(templateSearch.toLowerCase())
+      const matchesCategory = !selectedCategory || t.category === selectedCategory
+      return matchesSearch && matchesCategory
+    })
+  }, [templates, templateSearch, selectedCategory])
 
   useEffect(() => {
     const templateParam = searchParams.get("template")
@@ -105,7 +126,15 @@ export default function DocumentGeneratorForm() {
       setDocumentName(`${selectedTemplateId.replace(/_/g, "-")}-document`)
     } catch (e) {
       console.error("Generation failed:", e)
-      toast({ title: "Failed to generate document", description: e instanceof Error ? e.message : String(e), variant: "destructive" })
+      toast({
+        title: "Failed to generate document",
+        description: e instanceof Error ? e.message : String(e),
+        variant: "destructive",
+        action: {
+          label: "Retry",
+          onClick: () => handleGenerate(),
+        },
+      })
     } finally {
       setIsGenerating(false)
     }
@@ -149,9 +178,45 @@ export default function DocumentGeneratorForm() {
           </Button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {templates.map((template: any) => (
-            <Card key={template.id} className="cursor-pointer hover:border-primary/50 transition-colors hover:shadow-sm" onClick={() => setSelectedTemplateId(template.id)}>
+        <div className="space-y-6">
+          {/* Template Search & Filters */}
+          <div className="flex flex-col md:flex-row gap-4">
+            <div className="flex-1 relative">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <input
+                type="search"
+                placeholder="Search templates..."
+                value={templateSearch}
+                onChange={(e) => setTemplateSearch(e.target.value)}
+                className="w-full pl-9 pr-4 py-2 rounded-lg border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary min-h-[44px]"
+              />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                onClick={() => setSelectedCategory(null)}
+                className={`px-3 py-1.5 rounded-md text-sm border transition-colors ${
+                  !selectedCategory ? "bg-primary text-primary-foreground border-primary" : "border-input bg-background text-muted-foreground hover:border-primary/50"
+                }`}
+              >
+                All
+              </button>
+              {getTemplateCategories().map((cat) => (
+                <button
+                  key={cat}
+                  onClick={() => setSelectedCategory(cat)}
+                  className={`px-3 py-1.5 rounded-md text-sm border transition-colors ${
+                    selectedCategory === cat ? "bg-primary text-primary-foreground border-primary" : "border-input bg-background text-muted-foreground hover:border-primary/50"
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {filteredTemplates.map((template: any) => (
+              <Card key={template.id} className="cursor-pointer hover:border-primary/50 transition-colors hover:shadow-sm min-h-[44px]" onClick={() => setSelectedTemplateId(template.id)}>
               <CardHeader>
                 <CardTitle className="text-lg font-medium">{template.name}</CardTitle>
                 <CardDescription>{template.description}</CardDescription>
@@ -196,16 +261,22 @@ export default function DocumentGeneratorForm() {
                 <div className="space-y-4">
                   {selectedFields.map((field: any) => (
                     <div key={field.name} className="space-y-1">
-                      <label className="text-sm font-medium text-muted-foreground block">
+                      <label
+                        htmlFor={`field-${field.name}`}
+                        className="text-sm font-medium text-muted-foreground block"
+                      >
                         {field.label || field.name.replace(/_/g, " ")}
                         {field.required && <span className="text-destructive text-xs ml-1">*</span>}
                       </label>
                       <input
+                        id={`field-${field.name}`}
                         type={field.type === "textarea" ? "text" : field.type}
                         placeholder={field.placeholder}
                         value={templateData[field.name] || ""}
                         onChange={(e) => handleFieldChange(field.name, e.target.value)}
-                        className="w-full border border-input bg-background px-3 py-2 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                        className="w-full border border-input bg-background px-3 py-2 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary min-h-[44px]"
+                        aria-invalid={false}
+                        aria-required={field.required ? true : undefined}
                       />
                     </div>
                   ))}

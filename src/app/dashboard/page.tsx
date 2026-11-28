@@ -109,6 +109,7 @@ export default function DashboardPage() {
   const [recentActivity, setRecentActivity] = useState<any[]>([])
   const [usageStats, setUsageStats] = useState<UsageStats | null>(null)
   const [loading, setLoading] = useState(true)
+  const [selectedDocs, setSelectedDocs] = useState<Set<string>>(new Set())
   const { toast } = useToast()
 
   const quickActions: QuickAction[] = [
@@ -174,9 +175,78 @@ export default function DashboardPage() {
       setUsageStats(data.usage || null)
     } catch (e) {
       console.error("Failed to fetch dashboard data:", e)
-      toast({ title: "Failed to load dashboard data", variant: "destructive" })
+      toast({
+        title: "Failed to load dashboard data",
+        description: "Please refresh the page or contact support if the issue persists.",
+        variant: "destructive",
+        action: {
+          label: "Refresh",
+          onClick: () => window.location.reload(),
+        },
+      })
     } finally {
       setLoading(false)
+    }
+  }
+
+  const toggleSelect = (docId: string) => {
+    setSelectedDocs((prev) => {
+      const next = new Set(prev)
+      if (next.has(docId)) {
+        next.delete(docId)
+      } else {
+        next.add(docId)
+      }
+      return next
+    })
+  }
+
+  const selectAll = () => {
+    if (selectedDocs.size === documents.length) {
+      setSelectedDocs(new Set())
+    } else {
+      setSelectedDocs(new Set(documents.map((d) => d.id)))
+    }
+  }
+
+  const handleBulkArchive = async () => {
+    if (selectedDocs.size === 0) return
+    if (!confirm(`Archive ${selectedDocs.size} document(s)?`)) return
+    try {
+      await Promise.all(
+        Array.from(selectedDocs).map((id) =>
+          apiFetch(`/api/documents/${id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ is_archived: true }),
+          })
+        )
+      )
+      setSelectedDocs(new Set())
+      toast({ title: `${selectedDocs.size} document(s) archived`, variant: "success" })
+      fetchDashboardData()
+    } catch {
+      toast({ title: "Bulk archive failed", variant: "destructive" })
+    }
+  }
+
+  const handleBulkDelete = async () => {
+    if (selectedDocs.size === 0) return
+    if (!confirm(`Delete ${selectedDocs.size} document(s)? This cannot be undone.`)) return
+    try {
+      await Promise.all(
+        Array.from(selectedDocs).map((id) =>
+          apiFetch(`/api/documents/${id}`, {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json" },
+          })
+        )
+      )
+      setSelectedDocs(new Set())
+      toast({ title: `${selectedDocs.size} document(s) deleted`, variant: "success" })
+      fetchDashboardData()
+    } catch {
+      toast({ title: "Bulk delete failed", variant: "destructive" })
     }
   }
 
@@ -333,6 +403,33 @@ export default function DashboardPage() {
           {/* Quick Actions + Recent Documents */}
           <div className="lg:col-span-2 space-y-6">
             {/* Recent Documents */}
+            {selectedDocs.size > 0 && (
+              <div className="flex items-center justify-between p-4 rounded-lg bg-primary/50 border border-primary/100">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-medium text-primary">
+                    {selectedDocs.size} selected
+                  </span>
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleBulkArchive}
+                    className="min-h-[44px]"
+                  >
+                    Archive
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    onClick={handleBulkDelete}
+                    className="min-h-[44px]"
+                  >
+                    Delete
+                  </Button>
+                </div>
+              </div>
+            )}
             <Card>
             <CardContent>
               {documents.length === 0 ? (
@@ -347,7 +444,14 @@ export default function DashboardPage() {
               ) : (
                 <div className="space-y-3">
                   {documents.map((doc) => (
-                    <DocumentRow key={doc.id} doc={doc} formatFileSize={formatFileSize} />
+                    <DocumentRow
+                      key={doc.id}
+                      doc={doc}
+                      formatFileSize={formatFileSize}
+                      selected={selectedDocs.has(doc.id)}
+                      onSelect={toggleSelect}
+                      onDocumentChange={fetchDashboardData}
+                    />
                   ))}
                 </div>
               )}

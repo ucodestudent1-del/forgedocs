@@ -48,12 +48,16 @@ interface DocumentRowProps {
   }
   formatFileSize: (bytes: number) => string
   onDocumentChange?: () => void
+  selected?: boolean
+  onSelect?: (docId: string) => void
 }
 
 export const DocumentRow = React.memo(function DocumentRow({
   doc,
   formatFileSize,
   onDocumentChange,
+  selected = false,
+  onSelect,
 }: DocumentRowProps) {
   const Icon = DOC_TYPE_ICONS[doc.mime_type?.split("/").pop() || "txt"] || FileText
   const [showRenameDialog, setShowRenameDialog] = useState(false)
@@ -120,7 +124,16 @@ export const DocumentRow = React.memo(function DocumentRow({
   )
 
   return (
-    <div className="flex items-center gap-3 p-3 rounded-lg hover:bg-accent/50 transition-colors group">
+    <div className="flex items-center gap-2 p-3 rounded-lg hover:bg-accent/50 transition-colors">
+      {onSelect && (
+        <input
+          type="checkbox"
+          checked={selected}
+          onChange={() => onSelect(doc.id)}
+          className="h-5 w-5 rounded border-input text-primary focus:ring-2 focus:ring-primary min-h-[44px] min-w-[44px]"
+          aria-label={`Select ${doc.title}`}
+        />
+      )}
       <div className="h-10 w-10 rounded-lg bg-muted flex items-center justify-center text-muted-foreground flex-shrink-0">
         <Icon className="h-5 w-5" />
       </div>
@@ -134,20 +147,20 @@ export const DocumentRow = React.memo(function DocumentRow({
           Updated {new Date(doc.updated_at).toLocaleDateString()} · {formatFileSize(doc.file_size)}
         </p>
       </div>
-      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-        <Button variant="ghost" size="icon" className="h-7 w-7" asChild>
+      <div className="flex items-center gap-1">
+        <Button variant="ghost" size="icon" className="h-8 w-8" asChild>
           <Link href={`/reader/${doc.id}`}>
-            <Eye className="h-4 w-4" />
+            <Eye className="h-4 w-4" aria-label="View document" />
           </Link>
         </Button>
-        <Button variant="ghost" size="icon" className="h-7 w-7" asChild>
+        <Button variant="ghost" size="icon" className="h-8 w-8" asChild>
           <Link href={`/editor?id=${doc.id}`}>
-            <Edit className="h-4 w-4" />
+            <Edit className="h-4 w-4" aria-label="Edit document" />
           </Link>
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="More actions">
+            <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="More actions">
               <MoreVertical className="h-4 w-4" />
             </Button>
           </DropdownMenuTrigger>
@@ -179,9 +192,9 @@ export const DocumentRow = React.memo(function DocumentRow({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-        <Button variant="ghost" size="icon" className="h-7 w-7" asChild>
+        <Button variant="ghost" size="icon" className="h-8 w-8" asChild>
           <Link href={`/api/documents/${doc.id}/export`}>
-            <Download className="h-4 w-4" />
+            <Download className="h-4 w-4" aria-label="Download document" />
           </Link>
         </Button>
       </div>

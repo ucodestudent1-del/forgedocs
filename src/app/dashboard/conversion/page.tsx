@@ -63,6 +63,7 @@ export default function ConversionPage() {
   const [selectedSourceUrl, setSelectedSourceUrl] = useState("")
   const [selectedTargetFormat, setSelectedTargetFormat] = useState("")
   const [uploadProgress, setUploadProgress] = useState(0)
+  const [uploadStatus, setUploadStatus] = useState<"idle" | "uploading" | "converting" | "complete" | "error">("idle")
   const [search, setSearch] = useState("")
   const [debouncedSearch, setDebouncedSearch] = useState("")
   const searchDebounceRef = useRef<NodeJS.Timeout | null>(null)
@@ -124,7 +125,7 @@ export default function ConversionPage() {
     setSelectedSourceUrl("")
   }
 
-  async function handleConvert() {
+  async function handleDocumentConvert() {
     if (activeTab === "document") {
       await handleDocumentConvert()
     } else if (activeTab === "unit") {
@@ -144,17 +145,36 @@ export default function ConversionPage() {
       return
     }
     setConverting(true)
+    setUploadStatus("idle")
+    setUploadProgress(0)
     try {
       if (sourceFile) {
+        setUploadStatus("uploading")
         const formData = new FormData()
         formData.append("file", sourceFile)
+        
+        // Simulate upload progress since we can't track XHR progress easily with fetch
+        const progressInterval = setInterval(() => {
+          setUploadProgress((prev) => Math.min(prev + 15, 90))
+        }, 200)
+        
         const uploadRes = await apiFetch("/api/storage/upload", {
           method: "POST",
           body: formData,
         })
+        clearInterval(progressInterval)
+        setUploadProgress(100)
+        
         if (!uploadRes.ok) throw new Error("File upload failed")
         const uploadData = await uploadRes.json()
         const sourceUrl = uploadData.url || uploadData.path
+        
+        setUploadStatus("converting")
+        setUploadProgress(0)
+        const convertInterval = setInterval(() => {
+          setUploadProgress((prev) => Math.min(prev + 20, 90))
+        }, 300)
+        
         const res = await apiFetch("/api/conversion", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -165,13 +185,18 @@ export default function ConversionPage() {
             source_url: sourceUrl,
           }),
         })
+        clearInterval(convertInterval)
+        setUploadProgress(100)
+        
         if (!res.ok) {
           const err = await res.json()
           throw new Error(err.error || "Conversion failed")
         }
         const data = await res.json()
         setJobs([data.job, ...jobs])
+        setUploadStatus("complete")
       } else if (selectedSourceUrl) {
+        setUploadStatus("converting")
         const ext = selectedSourceUrl.split(".").pop() || "txt"
         const res = await apiFetch("/api/conversion", {
           method: "POST",
@@ -189,6 +214,7 @@ export default function ConversionPage() {
         }
         const data = await res.json()
         setJobs([data.job, ...jobs])
+        setUploadStatus("complete")
       }
       setSourceFile(null)
       setSelectedSourceUrl("")
@@ -196,6 +222,7 @@ export default function ConversionPage() {
       setConverting(false)
     } catch (e) {
       console.error(e)
+      setUploadStatus("error")
       toast({ title: "Conversion failed", variant: "destructive" })
       setConverting(false)
     }
@@ -425,6 +452,27 @@ export default function ConversionPage() {
                   </>
                 )}
               </Button>
+              {uploadStatus !== "idle" && (
+                <div className="mt-4 space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-muted-foreground">
+                      {uploadStatus === "uploading" ? "Uploading" : uploadStatus === "converting" ? "Converting" : uploadStatus === "complete" ? "Complete" : "Error"}
+                    </span>
+                    <span className="text-muted-foreground">{uploadProgress}%</span>
+                  </div>
+                  <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        uploadStatus === "error" ? "bg-destructive" : uploadStatus === "complete" ? "bg-success" : "bg-primary"
+                      }`}
+                      style={{ width: `${uploadProgress}%` }}
+                    />
+                  </div>
+                  {uploadStatus === "error" && (
+                    <p className="text-xs text-destructive">Upload or conversion failed. Please try again.</p>
+                  )}
+                </div>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -481,38 +529,38 @@ export default function ConversionPage() {
               {unitCategory && (
                 unitCategory === "currency" ? (
                   <div className="space-y-4">
-                    <div className="grid grid-cols-2 gap-4">
-                      <div className="flex flex-col gap-2">
-                        <label className="text-sm font-medium text-foreground">From</label>
-                        <select
-                          value={unitFrom}
-                          onChange={(e) => setUnitFrom(e.target.value)}
-                          className="w-full border border-input bg-background px-3 py-2 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-                        >
-                          <option value="">Select currency</option>
-                          {getSupportedCurrencies().map((opt) => (
-                            <option key={opt.value} value={opt.value}>
-                              {opt.label}
-                            </option>
-                          ))}
-                        </select>
+                      <div className="grid grid-cols-2 gap-4">
+                        <div className="flex flex-col gap-2">
+                          <label className="text-sm font-medium text-foreground">From</label>
+                          <select
+                            value={unitFrom}
+                            onChange={(e) => setUnitFrom(e.target.value)}
+                            className="w-full border border-input bg-background px-3 py-2 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary min-h-[44px]"
+                          >
+                            <option value="">Select currency</option>
+                            {getSupportedCurrencies().map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="flex flex-col gap-2">
+                          <label className="text-sm font-medium text-foreground">To</label>
+                          <select
+                            value={unitTo}
+                            onChange={(e) => setUnitTo(e.target.value)}
+                            className="w-full border border-input bg-background px-3 py-2 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary min-h-[44px]"
+                          >
+                            <option value="">Select currency</option>
+                            {getSupportedCurrencies().map((opt) => (
+                              <option key={opt.value} value={opt.value}>
+                                {opt.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
                       </div>
-                      <div className="flex flex-col gap-2">
-                        <label className="text-sm font-medium text-foreground">To</label>
-                        <select
-                          value={unitTo}
-                          onChange={(e) => setUnitTo(e.target.value)}
-                          className="w-full border border-input bg-background px-3 py-2 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-                        >
-                          <option value="">Select currency</option>
-                          {getSupportedCurrencies().map((opt) => (
-                            <option key={opt.value} value={opt.value}>
-                              {opt.label}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
                     <div className="flex flex-col gap-2">
                       <label className="text-sm font-medium text-foreground">Value</label>
                       <input
@@ -521,26 +569,25 @@ export default function ConversionPage() {
                         placeholder="Enter value"
                         value={unitValue}
                         onChange={(e) => setUnitValue(e.target.value)}
-                        className="w-full border border-input bg-background px-3 py-2 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                        className="w-full border border-input bg-background px-3 py-2 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary min-h-[44px]"
                       />
                     </div>
                     <Button
                       onClick={handleConvert}
                       disabled={!unitFrom || !unitTo || !unitValue || converting}
-                      className="w-full"
+                      className="w-full min-h-[44px]"
                     >
                       {converting ? "Converting..." : "Convert Currency"}
                     </Button>
                   </div>
                 ) : (
                   <>
-                    <div className="grid grid-cols-2 gap-4">
                       <div className="flex flex-col gap-2">
                         <label className="text-sm font-medium text-foreground">From</label>
                         <select
                           value={unitFrom}
                           onChange={(e) => setUnitFrom(e.target.value)}
-                          className="w-full border border-input bg-background px-3 py-2 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                          className="w-full border border-input bg-background px-3 py-2 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary min-h-[44px]"
                         >
                           <option value="">Select unit</option>
                           {getUnitsForCategory(unitCategory).map((opt) => (
@@ -555,7 +602,7 @@ export default function ConversionPage() {
                         <select
                           value={unitTo}
                           onChange={(e) => setUnitTo(e.target.value)}
-                          className="w-full border border-input bg-background px-3 py-2 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                          className="w-full border border-input bg-background px-3 py-2 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary min-h-[44px]"
                         >
                           <option value="">Select unit</option>
                           {getUnitsForCategory(unitCategory).map((opt) => (
@@ -565,7 +612,6 @@ export default function ConversionPage() {
                           ))}
                         </select>
                       </div>
-                    </div>
                     <div className="flex flex-col gap-2">
                       <label className="text-sm font-medium text-foreground">Value</label>
                       <input
@@ -574,13 +620,13 @@ export default function ConversionPage() {
                         placeholder="Enter value"
                         value={unitValue}
                         onChange={(e) => setUnitValue(e.target.value)}
-                        className="w-full border border-input bg-background px-3 py-2 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                        className="w-full border border-input bg-background px-3 py-2 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary min-h-[44px]"
                       />
                     </div>
                     <Button
                       onClick={handleConvert}
                       disabled={!unitFrom || !unitTo || !unitValue || converting}
-                      className="w-full"
+                      className="w-full min-h-[44px]"
                     >
                       {converting ? "Converting..." : "Convert Unit"}
                     </Button>
@@ -607,7 +653,7 @@ export default function ConversionPage() {
                   <select
                     value={metaSourceFormat}
                     onChange={(e) => setMetaSourceFormat(e.target.value)}
-                    className="w-full border border-input bg-background px-3 py-2 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                    className="w-full border border-input bg-background px-3 py-2 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary min-h-[44px]"
                   >
                     <option value="json">JSON</option>
                     <option value="xml">XML</option>
@@ -620,7 +666,7 @@ export default function ConversionPage() {
                   <select
                     value={metaTargetFormat}
                     onChange={(e) => setMetaTargetFormat(e.target.value)}
-                    className="w-full border border-input bg-background px-3 py-2 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                    className="w-full border border-input bg-background px-3 py-2 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-primary min-h-[44px]"
                   >
                     <option value="yaml">YAML</option>
                     <option value="json">JSON</option>
@@ -633,9 +679,10 @@ export default function ConversionPage() {
               <div className="flex flex-col gap-2">
                 <label className="text-sm font-medium text-foreground">Source Metadata</label>
                 <textarea
+                  id="metadata-source"
                   value={metaValue}
                   onChange={(e) => setMetaValue(e.target.value)}
-                  className="w-full h-48 border border-input bg-background px-3 py-2 rounded-md text-sm font-mono focus:outline-none focus:ring-2 focus:ring-primary"
+                  className="w-full h-48 border border-input bg-background px-3 py-2 rounded-md text-sm font-mono focus:outline-none focus:ring-2 focus:ring-primary min-h-[44px]"
                   placeholder='{"key": "value"}'
                 />
               </div>
@@ -653,6 +700,7 @@ export default function ConversionPage() {
                   <label className="text-sm font-medium text-foreground">Result</label>
                   <div className="relative">
                     <textarea
+                      id="metadata-result"
                       value={metaResult}
                       readOnly
                       className="w-full h-48 border border-input bg-background px-3 py-2 rounded-md text-sm font-mono focus:outline-none"
@@ -678,69 +726,83 @@ export default function ConversionPage() {
       <Card>
         <CardHeader>
           <CardTitle>Conversion Jobs</CardTitle>
-          <div className="flex items-center gap-2">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <div className="flex items-center gap-2 relative">
+            <Search className="left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <input
               type="search"
               placeholder="Search jobs"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="h-10 pl-10 pr-4 rounded-lg border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary w-full"
+              className="h-10 pl-8 pr-4 rounded-lg border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary w-full"
             />
           </div>
         </CardHeader>
         <CardContent>
           <div className="overflow-hidden rounded-md border">
-            <div className="bg-muted px-3 py-2 text-xs font-medium text-muted-foreground uppercase tracking-wider">
-              <div className="flex">
-                <div className="w-1/3">Source</div>
-                <div className="w-1/3">Target</div>
-                <div className="w-1/3">Status</div>
-              </div>
-            </div>
-<div className="divide-y">
+            <table className="w-full text-left">
+              <thead className="bg-muted px-3 py-2 text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                <tr>
+                  <th scope="col" className="w-1/3">Source</th>
+                  <th scope="col" className="w-1/3">Target</th>
+                  <th scope="col" className="w-1/3">Status</th>
+                  <th scope="col" className="w-auto">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
                 {loading ? (
-                  <SkeletonTable rows={5} columns={3} />
+                  <tr>
+                    <td colSpan={4} className="p-8 text-center">
+                      <SkeletonTable rows={5} columns={3} />
+                    </td>
+                  </tr>
                 ) : jobs.length === 0 ? (
-                <div className="p-8 text-center text-muted-foreground">
-                  <RefreshCw className="h-8 w-8 mx-auto mb-2 opacity-50" />
-                  <p>No conversion jobs yet</p>
-                </div>
-              ) : (
-                jobs.filter((job) =>
-                  (job.source_url || "").toLowerCase().includes(debouncedSearch.toLowerCase()) ||
-                  job.target_format.toLowerCase().includes(debouncedSearch.toLowerCase()) ||
-                  job.status.toLowerCase().includes(debouncedSearch.toLowerCase())
-                ).map((job) => (
-                  <div key={job.id} className="flex items-center justify-between px-3 py-2 text-sm border-b">
-                    <div className="flex items-center gap-3 w-1/3">
-                      <FileText className="h-4 w-4 text-muted-foreground" />
-                      <span className="truncate">{job.source_url?.split("/").pop() || "document"}</span>
-                    </div>
-                    <div className="w-1/3 text-muted-foreground">{job.target_format?.toUpperCase()}</div>
-                    <div className="w-1/3 text-right">
-                      <Badge variant={job.status === "completed" ? "secondary" : job.status === "failed" ? "destructive" : "outline"}>
-                        {job.status}
-                      </Badge>
-                    </div>
-                    {job.status === "completed" && (
-                      <Button
-                        className="ml-4 text-sm text-primary hover:underline"
-                        onClick={() => {
-                          const downloadUrl =
-                            job.download_url ||
-                            job.output_url ||
-                            `/api/conversion/${job.id}?download=true`
-                          handleDownload(downloadUrl, job.target_format)
-                        }}
-                      >
-                        Download
-                      </Button>
-                    )}
-                  </div>
-                ))
-              )}
-            </div>
+                  <tr>
+                    <td colSpan={4} className="p-8 text-center text-muted-foreground">
+                      <RefreshCw className="h-8 w-8 mx-auto mb-2 opacity-50" />
+                      <p>No conversion jobs yet</p>
+                    </td>
+                  </tr>
+                ) : (
+                  jobs.filter((job) =>
+                    (job.source_url || "").toLowerCase().includes(debouncedSearch.toLowerCase()) ||
+                    job.target_format.toLowerCase().includes(debouncedSearch.toLowerCase()) ||
+                    job.status.toLowerCase().includes(debouncedSearch.toLowerCase())
+                  ).map((job) => (
+                    <tr key={job.id} className="text-sm border-b">
+                      <td className="px-3 py-2 w-1/3">
+                        <div className="flex items-center gap-3">
+                          <FileText className="h-4 w-4 text-muted-foreground" />
+                          <span className="truncate">{job.source_url?.split("/").pop() || "document"}</span>
+                        </div>
+                      </td>
+                      <td className="px-3 py-2 w-1/3 text-muted-foreground">{job.target_format?.toUpperCase()}</td>
+                      <td className="px-3 py-2 w-1/3 text-right">
+                        <Badge variant={job.status === "completed" ? "secondary" : job.status === "failed" ? "destructive" : "outline"}>
+                          {job.status}
+                        </Badge>
+                      </td>
+                      <td className="px-3 py-2 w-auto">
+                        {job.status === "completed" && (
+                          <Button
+                            className="text-sm text-primary hover:underline min-h-[44px]"
+                            onClick={() => {
+                              const downloadUrl =
+                                job.download_url ||
+                                job.output_url ||
+                                `/api/conversion/${job.id}?download=true`
+                              handleDownload(downloadUrl, job.target_format)
+                            }}
+                          >
+                            <ArrowRight className="h-4 w-4 mr-2" />
+                            Download
+                          </Button>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
           </div>
         </CardContent>
       </Card>

@@ -11,6 +11,7 @@ import { ThemeToggle } from "@/components/theme/ThemeToggle"
 import { OfflineBanner } from "@/components/ui/offline-banner"
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary"
 import { apiFetch } from "@/lib/api-client"
+import { CommandPalette } from "@/components/ui/CommandPalette"
 
 interface DashboardClientProps {
   userEmail: string | null
@@ -27,6 +28,7 @@ export default function DashboardClient({
   const [searchQuery, setSearchQuery] = useState("")
   const [searchResults, setSearchResults] = useState<any[]>([])
   const [searchLoading, setSearchLoading] = useState(false)
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
   const { toast } = useToast()
   const pathname = usePathname()
   const router = useRouter()
@@ -35,12 +37,7 @@ export default function DashboardClient({
   // Global keyboard shortcuts
   useGlobalHotkeys({
     "mod+k": () => {
-      // Focus search input
-      const searchInput = document.querySelector('input[type="search"]') as HTMLInputElement
-      if (searchInput) {
-        searchInput.focus()
-        searchInput.select()
-      }
+      setCommandPaletteOpen((prev) => !prev)
     },
     "mod+n": () => {
       // Navigate to new document
@@ -124,7 +121,7 @@ export default function DashboardClient({
                     }
                   }
                 }}
-                className="w-full h-9 pl-9 pr-3 rounded-md border border-input bg-background text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-primary"
+                className="w-full h-9 pl-9 pr-3 rounded-md border border-input bg-background text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-primary min-h-[44px]"
               />
               {searchLoading && (
                 <div className="absolute top-1/2 -translate-y-1/2 right-3 h-4 w-4 animate-spin">
@@ -173,7 +170,12 @@ export default function DashboardClient({
           {children}
         </main>
       </div>
-    </div>
+      {commandPaletteOpen && (
+        <CommandPalette
+          isOpen={commandPaletteOpen}
+          onClose={() => setCommandPaletteOpen(false)}
+        />
+      )}
     </ErrorBoundary>
   )
 }

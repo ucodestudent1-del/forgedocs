@@ -92,7 +92,15 @@ export default function EditorPage() {
       toast({ title: "Document saved", variant: "success" })
     } catch (e) {
       console.error("Save failed:", e)
-      toast({ title: "Failed to save document", variant: "destructive" })
+      toast({
+        title: "Failed to save document",
+        description: "Your changes may not be saved. Please try again.",
+        variant: "destructive",
+        action: {
+          label: "Retry",
+          onClick: () => handleSave(initialContent),
+        },
+      })
     } finally {
       setSaving(false)
     }

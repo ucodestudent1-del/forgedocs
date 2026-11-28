@@ -8,6 +8,7 @@ import { ThemeInitializer } from "@/components/theme/ThemeInitializer"
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary"
 import { CookieConsentProvider } from "@/components/ui/cookie-consent"
 import { headers } from "next/headers"
+import { CommandPalette } from "@/components/ui/CommandPalette"
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans", display: "swap" })
 const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"
 
