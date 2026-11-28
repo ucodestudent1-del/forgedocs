@@ -170,6 +170,7 @@ export default function DashboardClient({
           {children}
         </main>
       </div>
+      </div>
       {commandPaletteOpen && (
         <CommandPalette
           isOpen={commandPaletteOpen}

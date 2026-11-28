@@ -38,7 +38,7 @@ export const GET = withErrorBoundary(async (req: Request) => {
     .from(bucket)
     .createSignedUrl(path, 300, {
       responseContentDisposition: "attachment",
-    })
+    } as any)
 
   if (error || !signedUrlData?.signedUrl) {
     throw createAppError("File not found", 404, "NOT_FOUND")
