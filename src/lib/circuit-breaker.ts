@@ -139,3 +139,25 @@ export function getAllCircuitBreakerStats(): Record<string, CircuitBreakerStats>
   }
   return stats
 }
+
+/** Named, pre-configured circuit breakers for external dependencies. */
+export const openaiCircuitBreaker = getCircuitBreaker("openai", {
+  failureThreshold: 5,
+  successThreshold: 2,
+  timeout: 30000,
+})
+
+export const stripeCircuitBreaker = getCircuitBreaker("stripe", {
+  failureThreshold: 5,
+  successThreshold: 2,
+  timeout: 30000,
+})
+
+export const resendCircuitBreaker = getCircuitBreaker("resend", {
+  failureThreshold: 5,
+  successThreshold: 2,
+  timeout: 30000,
+})
+
+/** Alias for getAllCircuitBreakerStats, kept for backward compatibility. */
+export const getAllCircuitStates = getAllCircuitBreakerStats
