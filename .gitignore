@@ -3,6 +3,12 @@ node_modules/
 .env
 .env.local
 .env.production
+.env.development
+.env.demo
+.env.build
+.env.production.example
+.env.demo.*
+.env.*.local
 *.log
 tsconfig.tsbuildinfo
 .supabase/

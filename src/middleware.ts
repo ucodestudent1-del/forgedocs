@@ -10,6 +10,7 @@ import {
 } from "@/lib/api-version"
 import { validateApiKey, checkApiKeyPermissions, requiresApiKeyPermission } from "@/lib/api-key"
 import { checkRateLimit, getRateLimitConfig, getAPIKeyRateLimitConfig } from "@/lib/rate-limiter"
+import { getClientIdentifier } from "@/lib/client-identifier"
 import { createRouteAuthClient } from "@/lib/supabase"
 import logger from "@/lib/logger"
 import { CONFIG } from "@/lib/constants"
@@ -188,9 +189,7 @@ async function withRateLimiting(request: NextRequest, response: NextResponse): P
 
   if (!config) return
 
-  const identifier = isApiKey
-    ? `apikey:${request.headers.get("x-api-key-id") || request.headers.get("x-api-key")?.slice(0, 8)}`
-    : request.headers.get("x-forwarded-for") || request.ip || "anonymous"
+  const identifier = getClientIdentifier(request)
 
   const rateLimitInfo = await checkRateLimit(identifier, config, pathname)
   

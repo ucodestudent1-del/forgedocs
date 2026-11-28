@@ -164,14 +164,16 @@ async function rotatePdf(file: File): Promise<Uint8Array> {
 async function protectPdf(file: File, password: string): Promise<Uint8Array> {
   const arrayBuffer = await file.arrayBuffer()
   const pdf = await PDFDocument.load(arrayBuffer)
-  ;(pdf as any).lock()
+  const lockable = pdf as { lock?: () => void }
+  lockable.lock?.()
   return pdf.save()
 }
 
 async function unprotectPdf(file: File, password: string): Promise<Uint8Array> {
   const arrayBuffer = await file.arrayBuffer()
   const pdf = await PDFDocument.load(arrayBuffer)
-  ;(pdf as any).unlock()
+  const unlockable = pdf as { unlock?: () => void }
+  unlockable.unlock?.()
   return pdf.save()
 }
 

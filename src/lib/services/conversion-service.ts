@@ -17,7 +17,7 @@ import {
 import { createAppError } from '@/lib/api-error'
 
 // Type that includes both real Supabase client and mock - use a more permissive type
-type SupabaseLike = SupabaseClient<Database> | Record<string, any>
+type SupabaseLike = SupabaseClient<Database> | { from: (table: string) => any }
 
 export interface CreateJobInput {
   type: ConversionType

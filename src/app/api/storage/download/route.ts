@@ -33,15 +33,17 @@ export const GET = withErrorBoundary(async (req: Request) => {
     throw createAppError("Forbidden", 403, "FORBIDDEN")
   }
 
-  // Generate signed URL (valid for 5 minutes)
+  // Generate signed URL (valid for 5 minutes), force attachment disposition to prevent inline rendering (XSS)
   const { data: signedUrlData, error } = await supabase.storage
     .from(bucket)
-    .createSignedUrl(path, 300)
+    .createSignedUrl(path, 300, {
+      responseContentDisposition: "attachment",
+    })
 
   if (error || !signedUrlData?.signedUrl) {
     throw createAppError("File not found", 404, "NOT_FOUND")
   }
 
-  // Redirect to signed URL
+  // Redirect to signed URL with attachment disposition to prevent inline rendering (XSS)
   return NextResponse.redirect(signedUrlData.signedUrl)
 })
