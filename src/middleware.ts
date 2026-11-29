@@ -1,5 +1,4 @@
-import { NextResponse } from "next/server"
-import type { NextRequest } from "next/server"
+import { NextResponse, NextRequest } from "next/server"
 import { validateEnv } from "@/lib/env"
 import {
   parseApiVersion,
@@ -83,7 +82,24 @@ async function withCspNonce(request: NextRequest, response: NextResponse): Promi
   response.headers.set("x-csp-nonce", cspNonce)
   response.headers.set("Content-Security-Policy", buildCspHeader(cspNonce))
   response.headers.set("Content-Security-Policy-Report-Only", buildCspReportOnlyHeader(cspNonce))
-  return response
+
+  // Also set nonce on request so downstream (layout) can read it via headers()
+  const requestHeaders = new Headers(request.headers)
+  requestHeaders.set("x-csp-nonce", cspNonce)
+  const newRequest = new NextRequest(request.url, {
+    headers: requestHeaders,
+    method: request.method,
+    body: request.body,
+    redirect: request.redirect,
+    credentials: request.credentials,
+    cache: request.cache,
+    integrity: request.integrity,
+    keepalive: request.keepalive,
+    mode: request.mode,
+    referrer: request.referrer,
+    referrerPolicy: request.referrerPolicy,
+  })
+  return NextResponse.next({ request: newRequest })
 }
 
 async function withRedirectLoopProtection(request: NextRequest, response: NextResponse): Promise<NextResponse | void> {
