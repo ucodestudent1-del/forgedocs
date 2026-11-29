@@ -114,6 +114,9 @@ async function withPageAuthRedirects(request: NextRequest, response: NextRespons
   const isProtectedPage = CONFIG.auth.protectedRoutes.some((route) => pathname.startsWith(route))
   const isApiRoute = pathname.startsWith("/api/")
 
+  // Only create auth client for protected routes — public pages don't need it
+  if (!isProtectedPage && !isApiRoute) return
+
   let createRouteAuthClient
   try {
     const mod = await import("@/lib/supabase")
