@@ -5,7 +5,8 @@ const WebSocket = require("ws")
 const { WebSocketServer } = require("y-websocket")
 
 const dev = process.env.NODE_ENV !== "production"
-const app = next({ dev })
+process.chdir(__dirname)
+const app = next({ dev, dir: __dirname })
 const handle = app.getRequestHandler()
 
 // Fail fast if required environment variables are missing or invalid.
