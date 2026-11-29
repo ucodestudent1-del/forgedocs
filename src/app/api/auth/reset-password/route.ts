@@ -34,7 +34,7 @@ export const POST = withErrorBoundary(async (req) => {
   const { data: { user } } = await supabase.auth.getUser()
   if (user) {
     const serviceSupabase = await createServiceRoleClient()
-    await serviceSupabase.auth.admin.signOut(user.id)
+    await (serviceSupabase as any).auth.admin.signOut(user.id)
   }
 
   if (user?.email) {

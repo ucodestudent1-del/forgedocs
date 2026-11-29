@@ -47,7 +47,7 @@ export const DELETE = withErrorBoundary(async (req) => {
   if (revoke_all) {
     // Revoke all sessions using service role client
     const serviceSupabase = await createServiceRoleClient()
-    await serviceSupabase.auth.admin.signOut(user.id)
+    await (serviceSupabase as any).auth.admin.signOut(user.id)
     return NextResponse.json({ success: true, revoked_all: true })
   }
 
@@ -80,7 +80,7 @@ export const DELETE = withErrorBoundary(async (req) => {
     }
 
     // Fallback: revoke all sessions for the user
-    await serviceSupabase.auth.admin.signOut(user.id)
+    await (serviceSupabase as any).auth.admin.signOut(user.id)
     return NextResponse.json({
       success: true,
       revoked_all: true,

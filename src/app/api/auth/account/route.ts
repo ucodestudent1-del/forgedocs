@@ -42,7 +42,7 @@ export const DELETE = withErrorBoundary(async (req) => {
 
   // Delete the auth user first so dependent data can be cleaned up.
   // Profiles cascade via ON DELETE CASCADE.
-  const { error: deleteAuthError } = await serviceSupabase.auth.admin.deleteUser(user.id)
+  const { error: deleteAuthError } = await (serviceSupabase as any).auth.admin.deleteUser(user.id)
 
   if (deleteAuthError) {
     throw createAppError(deleteAuthError.message, 500, "DELETION_FAILED")
