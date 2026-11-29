@@ -395,6 +395,38 @@ export type Database = {
           updated_at?: string
         }
       }
+      webhook_events: {
+        Row: {
+          id: string
+          event_id: string
+          event_type: string
+          processed: boolean
+          payload: Json
+          processed_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          event_id: string
+          event_type: string
+          processed?: boolean
+          payload?: Json
+          processed_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          event_id?: string
+          event_type?: string
+          processed?: boolean
+          payload?: Json
+          processed_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+      }
       webhook_deliveries: {
         Row: {
           id: string
