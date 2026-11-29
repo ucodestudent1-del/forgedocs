@@ -23,56 +23,75 @@ interface SystemHealth {
 async function fetchAdminStats(): Promise<SystemHealth> {
   const supabase = await getPooledRouteClient()
 
-  const [usersResult, docsResult, conversionsResult, subsResult] = await Promise.all([
-    supabase.from("profiles").select("id, created_at", { count: "exact", head: true }),
-    supabase.from("documents").select("id, created_at", { count: "exact", head: true }),
-    supabase.from("conversion_jobs").select("id, status, created_at", { count: "exact", head: true }),
-    supabase
-      .from("subscriptions")
-      .select("id, status, plan, current_period_start, current_period_end, cancel_at_period_end"),
-  ])
-
-  const now = new Date()
-  const dayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString()
-
-  const [newUsersResult, newDocsResult, failedConvsResult] = await Promise.all([
-    supabase.from("profiles").select("id", { count: "exact", head: true }).gte("created_at", dayAgo),
-    supabase.from("documents").select("id", { count: "exact", head: true }).gte("created_at", dayAgo),
-    supabase.from("conversion_jobs").select("id", { count: "exact", head: true }).eq("status", "failed").gte("created_at", dayAgo),
-  ])
-
-  const subscriptions = subsResult.data || []
-
-  // Calculate MRR: sum of monthly active subscriptions
-  const monthlySubs = subscriptions.filter(
-    (s: any) => s.status === "active" && s.plan === "pro"
-  )
-  const businessSubs = subscriptions.filter(
-    (s: any) => s.status === "active" && s.plan === "business"
-  )
-
-  // Approximate pricing: Pro $15/mo, Business $49/mo
-  const mrr = monthlySubs.length * 15 + businessSubs.length * 49
-  const arr = mrr * 12
-
-  // Churn rate: canceled subscriptions / total subscriptions (ever)
-  const totalSubsEver = subscriptions.length
-  const canceledSubs = subscriptions.filter((s: any) => s.status === "canceled").length
-  const churnRate = totalSubsEver > 0 ? (canceledSubs / totalSubsEver) * 100 : 0
-
-  return {
-    status: "healthy",
-    total_users: usersResult.count ?? 0,
-    new_users_24h: newUsersResult.count ?? 0,
-    new_documents_24h: newDocsResult.count ?? 0,
+  const emptyStats: SystemHealth = {
+    status: "degraded",
+    total_users: 0,
+    new_users_24h: 0,
+    new_documents_24h: 0,
     active_sessions: 0,
     pending_conversions: 0,
     processing_conversions: 0,
-    failed_conversions_24h: failedConvsResult.count ?? 0,
-    active_subscriptions: subsResult.count ?? 0,
-    mrr,
-    arr,
-    churn_rate: Math.round(churnRate * 10) / 10,
+    failed_conversions_24h: 0,
+    active_subscriptions: 0,
+    mrr: 0,
+    arr: 0,
+    churn_rate: 0,
+  }
+
+  try {
+    const [usersResult, docsResult, conversionsResult, subsResult] = await Promise.all([
+      supabase.from("profiles").select("id, created_at", { count: "exact", head: true }),
+      supabase.from("documents").select("id, created_at", { count: "exact", head: true }),
+      supabase.from("conversion_jobs").select("id, status, created_at", { count: "exact", head: true }),
+      supabase
+        .from("subscriptions")
+        .select("id, status, plan, current_period_start, current_period_end, cancel_at_period_end"),
+    ])
+
+    const now = new Date()
+    const dayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString()
+
+    const [newUsersResult, newDocsResult, failedConvsResult] = await Promise.all([
+      supabase.from("profiles").select("id", { count: "exact", head: true }).gte("created_at", dayAgo),
+      supabase.from("documents").select("id", { count: "exact", head: true }).gte("created_at", dayAgo),
+      supabase.from("conversion_jobs").select("id", { count: "exact", head: true }).eq("status", "failed").gte("created_at", dayAgo),
+    ])
+
+    const subscriptions = subsResult.data || []
+
+    // Calculate MRR: sum of monthly active subscriptions
+    const monthlySubs = subscriptions.filter(
+      (s: any) => s.status === "active" && s.plan === "pro"
+    )
+    const businessSubs = subscriptions.filter(
+      (s: any) => s.status === "active" && s.plan === "business"
+    )
+
+    // Approximate pricing: Pro $15/mo, Business $49/mo
+    const mrr = monthlySubs.length * 15 + businessSubs.length * 49
+    const arr = mrr * 12
+
+    // Churn rate: canceled subscriptions / total subscriptions (ever)
+    const totalSubsEver = subscriptions.length
+    const canceledSubs = subscriptions.filter((s: any) => s.status === "canceled").length
+    const churnRate = totalSubsEver > 0 ? (canceledSubs / totalSubsEver) * 100 : 0
+
+    return {
+      status: "healthy",
+      total_users: usersResult.count ?? 0,
+      new_users_24h: newUsersResult.count ?? 0,
+      new_documents_24h: newDocsResult.count ?? 0,
+      active_sessions: 0,
+      pending_conversions: 0,
+      processing_conversions: 0,
+      failed_conversions_24h: failedConvsResult.count ?? 0,
+      active_subscriptions: subsResult.count ?? 0,
+      mrr,
+      arr,
+      churn_rate: Math.round(churnRate * 10) / 10,
+    }
+  } catch {
+    return emptyStats
   }
 }
 

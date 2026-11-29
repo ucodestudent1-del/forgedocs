@@ -6,17 +6,31 @@ export const dynamic = "force-dynamic"
 
 export default async function OnboardingPage() {
   const supabase = await createRouteClient()
-  const { data: { user }, error } = await supabase.auth.getUser()
 
-  if (!user || error) {
+  let user = null
+  try {
+    const { data, error } = await supabase.auth.getUser()
+    user = data?.user ?? null
+    if (error) throw error
+  } catch {
     redirect("/login")
   }
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("onboarding_step, onboarding_completed, onboarding_responses, full_name, email")
-    .eq("id", user.id)
-    .single()
+  if (!user) {
+    redirect("/login")
+  }
+
+  let profile = null
+  try {
+    const { data: profileData } = await supabase
+      .from("profiles")
+      .select("onboarding_step, onboarding_completed, onboarding_responses, full_name, email")
+      .eq("id", user.id)
+      .single()
+    profile = profileData
+  } catch {
+    profile = null
+  }
 
   const onboardingCompleted = profile?.onboarding_completed ?? false
 

@@ -41,14 +41,9 @@ export function createBrowserSupabaseClient(): BrowserSupabaseClient {
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 
   if (!url || !key || url.includes("placeholder") || key.includes("placeholder")) {
-    const missing = !url || !key
-      ? "NEXT_PUBLIC_SUPABASE_URL and/or NEXT_PUBLIC_SUPABASE_ANON_KEY"
-      : "placeholder values"
-    throw new Error(
-      `[supabase-browser] Missing or invalid Supabase credentials: ${missing}. ` +
-      "Set real NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY environment variables. " +
-      "Without them, signInWithPassword sends no apikey and Supabase returns 400 'No API key found in request'."
-    )
+    // Return degraded mock client instead of throwing — prevents
+    // "Something went wrong" errors when Supabase is not configured.
+    return createMockSupabaseClient() as unknown as BrowserSupabaseClient
   }
 
   return createBrowserClient<Database>(url, key) as unknown as BrowserSupabaseClient

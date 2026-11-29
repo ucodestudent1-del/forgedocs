@@ -54,18 +54,31 @@ export default async function AdminSupportPage() {
   const referer = headersList.get("referer") || ""
   const redirectUrl = referer ? new URL(referer).pathname + new URL(referer).search : "/dashboard"
 
-  const supabase = await getPooledRouteClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  let user = null
+  try {
+    const supabase = await getPooledRouteClient()
+    const { data } = await supabase.auth.getUser()
+    user = data?.user ?? null
+  } catch {
+    redirect(`/login?redirect=${encodeURIComponent(redirectUrl)}`)
+  }
 
   if (!user) {
     redirect(`/login?redirect=${encodeURIComponent(redirectUrl)}`)
   }
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("role")
-    .eq("id", user.id)
-    .single()
+  let profile = null
+  try {
+    const supabase = await getPooledRouteClient()
+    const { data } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", user.id)
+      .single()
+    profile = data
+  } catch {
+    profile = null
+  }
 
   if (!profile || !["admin"].includes(profile.role)) {
     return (
