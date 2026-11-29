@@ -68,7 +68,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
-    const supabase = getSupabase()
+    let supabase: ReturnType<typeof getSupabase> | null = null
+
+    try {
+      supabase = getSupabase()
+    } catch {
+      setState("unauthenticated")
+      setSession(null)
+      setUser(null)
+      setLoading(false)
+      return
+    }
 
     let mounted = true
 
