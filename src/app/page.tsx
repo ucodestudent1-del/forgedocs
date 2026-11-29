@@ -4,12 +4,12 @@ import dynamic from "next/dynamic"
 
 const ScrollIndicator = dynamic(
   () => import("@/components/ui/scroll-indicator").then((mod) => mod.ScrollIndicator),
-  { loading: () => null, ssr: false }
+  { loading: () => null }
 )
 
 const Navbar = dynamic(
   () => import("@/components/ui/navbar").then((mod) => mod.Navbar),
-  { loading: () => null, ssr: false }
+  { loading: () => null }
 )
 
 export const metadata: Metadata = {
