@@ -48,7 +48,13 @@ export async function recordFailedAttempt(identifier: string): Promise<void> {
 
   // Atomic increment and lockout via Lua to prevent TOCTOU race between
   // incrementing the failure count and setting the lockout.
-  await cacheEval(key, LOCKOUT_TTL_SECONDS, String(LOCKOUT_THRESHOLD), String(lockoutUntil))
+  // If Redis is unavailable, fail closed — reject the login attempt so the
+  // user cannot brute-force without lockout tracking.
+  try {
+    await cacheEval(key, LOCKOUT_TTL_SECONDS, String(LOCKOUT_THRESHOLD), String(lockoutUntil))
+  } catch {
+    throw new Error("Login temporarily unavailable — authentication service degraded")
+  }
 }
 
 export async function clearFailedAttempts(identifier: string): Promise<void> {

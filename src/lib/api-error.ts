@@ -157,7 +157,14 @@ export function apiErrorResponse(error: unknown, requestId: string): NextRespons
     logger.error(`[${requestId}] Server error`, sanitizeObject(errorMeta))
   }
 
-  return NextResponse.json(response, { status: statusCode })
+  return NextResponse.json(response, {
+    status: statusCode,
+    headers: {
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+    },
+  })
 }
 
 export type ApiHandler = (req: Request, ...extra: any[]) => Promise<NextResponse>
@@ -229,7 +236,15 @@ export function withErrorBoundary(handler: ApiHandler): ApiHandler {
       if (err instanceof Response || err.body !== undefined) {
         // Can't send JSON error - log and terminate stream
         logger.error("Error during streaming response", { requestId, error })
-        return NextResponse.json(null, { status: 500, headers: { "x-request-id": requestId } })
+        return NextResponse.json(null, {
+          status: 500,
+          headers: {
+            "x-request-id": requestId,
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "DENY",
+          },
+        })
       }
       return apiErrorResponse(error, requestId)
     }

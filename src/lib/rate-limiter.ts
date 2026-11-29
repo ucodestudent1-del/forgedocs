@@ -174,27 +174,33 @@ export async function checkRateLimit(identifier: string, config: RateLimitConfig
       allowed = result[0] === 1
       count = result[1]
     } catch {
-      // Redis unavailable — fail closed by default, only fail open for explicitly allowed endpoints
-      const shouldFailOpen = FAIL_OPEN_ENDPOINTS.has(pathname)
+      // Redis unavailable — use degraded-mode local in-memory rate limiting.
+      // This is per-process and not shared across workers, so it's only a
+      // fallback to maintain availability during Redis outages.
+      const degradedKey = `degraded:${redisKey}`
+      const entries = slidingWindowMemoryStore.get(degradedKey) || []
+      const valid = entries.filter((e) => e.timestamp > windowStart)
+      count = valid.length
 
-      if (shouldFailOpen) {
-        logger.warn("Redis unavailable — rate limiter fail-open for health endpoint", {
-          redisKey,
-          identifier,
-        })
-        return {
-          limited: false,
-          remaining: config.maxRequests,
-          resetTime: now + config.windowMs,
-          total: config.maxRequests,
-        }
+      if (count >= config.maxRequests) {
+        allowed = false
+      } else {
+        allowed = true
+        const member = `${now}:${Math.random()}`
+        valid.push({ timestamp: now, member })
+        slidingWindowMemoryStore.set(degradedKey, valid)
+        count++
       }
-      // Fail closed: reject all requests when the backing store is down.
-      logger.warn("Redis unavailable — rate limiter fail-closed, rejecting request", {
+
+      logger.warn("Redis unavailable — rate limiter degraded mode (per-process, not shared)", {
         redisKey,
         identifier,
+        limited: !allowed,
       })
-      return { limited: true, remaining: 0, resetTime: now + config.windowMs, total: config.maxRequests }
+
+      const limited = !allowed
+      const remaining = Math.max(0, config.maxRequests - count)
+      return { limited, remaining, resetTime: now + config.windowMs, total: config.maxRequests }
     }
   }
 

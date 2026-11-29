@@ -75,7 +75,7 @@ export const GET = withErrorBoundary(async (req, { params }: { params: Promise<{
 
 const updateContentSchema = z.object({
   content: z.string().max(1000000),
-  expected_version: z.number().int().nonnegative().optional(),
+  expected_version: z.number().int().nonnegative().max(1000000).optional(),
   encrypted: z.boolean().optional().default(false),
   encryption_key_wrapped: z.string().optional(),
   encryption_iv: z.string().optional(),

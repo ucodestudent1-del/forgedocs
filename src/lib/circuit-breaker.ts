@@ -1,3 +1,5 @@
+import { cacheGet, cacheSet, cacheDel } from "@/lib/cache"
+
 export enum CircuitState {
   CLOSED = "closed",
   OPEN = "open",
@@ -24,13 +26,44 @@ export class CircuitBreaker {
   private successes = 0
   private nextAttempt: number | null = null
   private readonly config: Required<CircuitBreakerConfig>
+  private readonly name: string
 
-  constructor(config: CircuitBreakerConfig) {
+  constructor(name: string, config: CircuitBreakerConfig) {
+    this.name = name
     this.config = {
       failureThreshold: config.failureThreshold ?? 5,
       successThreshold: config.successThreshold ?? 2,
       timeout: config.timeout ?? 30000,
       onStateChange: config.onStateChange ?? (() => {}),
+    }
+  }
+
+  async loadState(): Promise<void> {
+    try {
+      const data = await cacheGet<{ state: CircuitState; failures: number; successes: number; nextAttempt: number | null }>(
+        `circuitbreaker:${this.name}`
+      )
+      if (data) {
+        this.state = data.state
+        this.failures = data.failures
+        this.successes = data.successes
+        this.nextAttempt = data.nextAttempt
+      }
+    } catch {
+      // Ignore load errors — start with default state
+    }
+  }
+
+  async saveState(): Promise<void> {
+    try {
+      await cacheSet(`circuitbreaker:${this.name}`, {
+        state: this.state,
+        failures: this.failures,
+        successes: this.successes,
+        nextAttempt: this.nextAttempt,
+      }, 300)
+    } catch {
+      // Ignore save errors — state is still tracked in memory
     }
   }
 
@@ -59,61 +92,67 @@ export class CircuitBreaker {
 
     try {
       const result = await operation()
-      this.onSuccess()
+      await this.onSuccess()
       return result
     } catch (error) {
-      this.onFailure()
+      await this.onFailure()
       throw error
     }
   }
 
-  private onSuccess(): void {
+  private async onSuccess(): Promise<void> {
     this.failures = 0
 
     if (this.state === CircuitState.HALF_OPEN) {
       this.successes++
       if (this.successes >= this.config.successThreshold) {
-        this.transitionToClosed()
+        await this.transitionToClosed()
       }
     }
+    await this.saveState()
   }
 
-  private onFailure(): void {
+  private async onFailure(): Promise<void> {
     this.successes = 0
     this.failures++
 
     if (this.state === CircuitState.HALF_OPEN) {
-      this.transitionToOpen()
+      await this.transitionToOpen()
     } else if (this.state === CircuitState.CLOSED && this.failures >= this.config.failureThreshold) {
-      this.transitionToOpen()
+      await this.transitionToOpen()
     }
+    await this.saveState()
   }
 
-  private transitionToOpen(): void {
+  private async transitionToOpen(): Promise<void> {
     this.state = CircuitState.OPEN
     this.nextAttempt = Date.now() + this.config.timeout
     this.config.onStateChange(CircuitState.OPEN)
+    await this.saveState()
   }
 
-  private transitionToHalfOpen(): void {
+  private async transitionToHalfOpen(): Promise<void> {
     this.state = CircuitState.HALF_OPEN
     this.successes = 0
     this.config.onStateChange(CircuitState.HALF_OPEN)
+    await this.saveState()
   }
 
-  private transitionToClosed(): void {
+  private async transitionToClosed(): Promise<void> {
     this.state = CircuitState.CLOSED
     this.failures = 0
     this.successes = 0
     this.nextAttempt = null
     this.config.onStateChange(CircuitState.CLOSED)
+    await this.saveState()
   }
 
-  reset(): void {
+  async reset(): Promise<void> {
     this.state = CircuitState.CLOSED
     this.failures = 0
     this.successes = 0
     this.nextAttempt = null
+    await this.saveState()
   }
 }
 
@@ -121,7 +160,7 @@ const circuitBreakers = new Map<string, CircuitBreaker>()
 
 export function getCircuitBreaker(name: string, config?: CircuitBreakerConfig): CircuitBreaker {
   if (!circuitBreakers.has(name)) {
-    circuitBreakers.set(name, new CircuitBreaker({
+    circuitBreakers.set(name, new CircuitBreaker(name, {
       failureThreshold: config?.failureThreshold ?? 5,
       successThreshold: config?.successThreshold ?? 2,
       timeout: config?.timeout ?? 30000,
@@ -129,6 +168,17 @@ export function getCircuitBreaker(name: string, config?: CircuitBreakerConfig): 
     }))
   }
   return circuitBreakers.get(name)!
+}
+
+/** Load persisted circuit breaker state from Redis for all known breakers. */
+export async function initializeCircuitBreakers(): Promise<void> {
+  const names = ["openai", "stripe", "resend", "supabase", "redis"]
+  for (const name of names) {
+    const cb = circuitBreakers.get(name)
+    if (cb) {
+      await (cb as any).loadState()
+    }
+  }
 }
 
 export function resetAllCircuitBreakers(): void {

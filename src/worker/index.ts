@@ -93,8 +93,10 @@ function validateLibreOfficeFormat(format: string): string {
 
 // Leader election via Redis lock with TTL - using atomic Lua scripts for safety
 const LEADER_LOCK_KEY = "forge:worker:leader"
-const LEADER_LOCK_TTL_MS = 15000 // 15 second TTL
-const LEADER_RENEW_INTERVAL_MS = 5000 // Renew every 5 seconds
+
+// Maximum lock TTL: 5 minutes to cover maximum LibreOffice conversion time
+const LEADER_LOCK_TTL_MS = 300000 // 5 minute TTL
+const LEADER_RENEW_INTERVAL_MS = 30000 // Renew every 30 seconds
 
 let isLeader = false
 let leaderLockInterval: ReturnType<typeof setInterval> | null = null
@@ -426,15 +428,19 @@ if (statusError) {
     }
 
       // ---- Document conversion ----
-      // Use consistent prefix for all temp files to enable proper cleanup
+      // Use per-job temp directory for proper cleanup isolation
       const TEMP_PREFIX = "forge-conversion-"
-      const sourcePath = `/tmp/${TEMP_PREFIX}${jobId}_source`
-      const outputDir = `/tmp`
-      const outputPath = `/tmp/${TEMP_PREFIX}${jobId}_output.${targetFormat}`
+      const jobTempDir = `/tmp/${TEMP_PREFIX}${jobId}`
+      const sourcePath = `${jobTempDir}/source`
+      const outputDir = jobTempDir
+      const outputPath = `${jobTempDir}/output.${targetFormat}`
       let sourceFile: unknown = null
       let resultPath: string | null = null
 
       try {
+        // Ensure job temp directory exists
+        await fs.mkdir(jobTempDir, { recursive: true })
+
         const { data: downloadedFile, error: downloadError } = await withSupabaseCircuitBreaker(() =>
           supabase.storage.from("documents").download(sourceUrl)
         )
@@ -451,6 +457,13 @@ if (statusError) {
         await fs.writeFile(sourcePath, new Uint8Array(buffer))
 
         const sourceExt = getExt(sourceUrl)
+
+        // Fencing: verify we still hold the leader lock before starting a
+        // long-running conversion. If leadership was lost, abort to prevent
+        // duplicate processing by another worker.
+        if (!(await verifyLeadership())) {
+          throw new Error("Worker lost leadership during conversion")
+        }
 
         if (targetFormat === "pdf" && ["docx", "doc", "xlsx", "xls", "pptx", "ppt", "odt", "ods", "odp", "rtf", "txt", "html", "md", "epub"].includes(sourceExt)) {
           resultPath = await convertWithLibreOffice(sourcePath, targetFormat, outputDir)
@@ -505,14 +518,10 @@ if (statusError) {
         )
         throw err
       } finally {
-        // Guaranteed cleanup with proper error logging
-        const cleanupPromises = [
-          fs.unlink(sourcePath).catch(err => logger.warn("Source cleanup failed", { path: sourcePath, err })),
-        ]
-        if (resultPath) {
-          cleanupPromises.push(fs.unlink(resultPath).catch(err => logger.warn("Output cleanup failed", { path: resultPath, err })))
-        }
-await Promise.allSettled(cleanupPromises)
+        // Guaranteed cleanup — remove the entire job temp directory
+        await fs.rm(jobTempDir, { recursive: true, force: true }).catch(err =>
+          logger.warn("Job temp cleanup failed", { path: jobTempDir, err }),
+        )
       }
     },
     {

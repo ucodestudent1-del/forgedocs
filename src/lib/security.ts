@@ -74,9 +74,15 @@ export function validateFileMagicBytes(fileBytes: Uint8Array | Buffer, mimeType:
 
   const expectedSignatures = signatures[mimeType]
   if (!expectedSignatures || expectedSignatures.length === 0) {
-    // For types without magic bytes (text, svg), validate content for dangerous patterns
+    // For types without magic bytes (text, svg), validate content for dangerous patterns.
+    // Reject any content containing HTML/XML markup, script tags, or executable content.
     const content = bytes.toString("utf8")
     if (DANGEROUS_TEXT_PATTERNS.some((pattern) => pattern.test(content))) {
+      return false
+    }
+    // Reject content that starts with HTML/XML declaration or doctype
+    const trimmed = content.trimStart()
+    if (/^<[!?]/.test(trimmed) || /^<[a-zA-Z]/.test(trimmed)) {
       return false
     }
     return true

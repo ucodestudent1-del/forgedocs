@@ -293,12 +293,14 @@ export async function cacheEval(key: string, ttlSeconds: number, threshold: stri
 
   try {
     const client = getRedisClient()
-    if (!client) return 0
+    if (!client) throw new Error("Redis not available — lockout tracking requires Redis")
     await ensureConnected(client)
     const count = await client.eval(INCREMENT_AND_LOCK_LUA, 1, key, ttlSeconds, threshold, lockoutUntilMs)
     return Number(count)
   } catch {
-    return 0
+    // Lockout tracking is security-critical — fail closed by re-throwing.
+    // Do not fall back to per-process memory which would be inconsistent across instances.
+    throw new Error("Redis unavailable — cannot track failed login attempts")
   }
 }
 

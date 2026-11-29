@@ -1,4 +1,10 @@
 /**
+ * Default timeout for Supabase operations (10 seconds).
+ * Shared across all API routes to ensure consistent timeout behavior.
+ */
+export const SUPABASE_TIMEOUT_MS = 10000
+
+/**
  * Wraps a promise with a timeout. If the promise doesn't resolve within
  * the specified milliseconds, it rejects with a timeout error.
  *

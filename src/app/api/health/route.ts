@@ -47,7 +47,9 @@ export async function GET() {
     if (!stripeSecretKey || stripeSecretKey.startsWith("sk_test_placeholder")) {
       checks.stripe = { status: "unhealthy", error: "Stripe secret key not configured" }
     } else {
-      const stripe = new Stripe(stripeSecretKey)
+      const stripe = new Stripe(stripeSecretKey, {
+        apiVersion: (process.env.STRIPE_API_VERSION as "2023-10-16") || undefined,
+      })
       await stripe.balance.retrieve()
       const stripeLatency = Date.now() - stripeStart
       checks.stripe = { status: "healthy", latency: stripeLatency }
@@ -106,7 +108,7 @@ export async function GET() {
   const criticalHealthy = CRITICAL_DEPS.every((dep) => checks[dep]?.status === "healthy")
   const allHealthy = Object.values(checks).every((c) => c.status === "healthy")
   const status = criticalHealthy ? (allHealthy ? "healthy" : "degraded") : "unhealthy"
-  const httpStatus = criticalHealthy ? 200 : 503
+  const httpStatus = status === "healthy" ? 200 : 503
 
   return NextResponse.json(
     { status, checks, criticalDepsHealthy: criticalHealthy, timestamp: new Date().toISOString() },

@@ -179,6 +179,35 @@ export const POST = withErrorBoundary(async (req: Request): Promise<NextResponse
     }
   }
 
+  // Document conversion - validate source_url and ownership before enqueueing
+  if (type === "document") {
+    if (!source_url) {
+      throw createAppError("source_url is required for document conversion", 400, "MISSING_SOURCE_URL")
+    }
+
+    // Prevent path traversal: reject any path containing ".." or absolute paths
+    if (source_url.includes("..") || source_url.startsWith("/") || source_url.includes("://")) {
+      throw createAppError("Invalid source_url path", 400, "INVALID_SOURCE_URL")
+    }
+
+    // Verify the source_url belongs to the current user's document namespace
+    const expectedPrefix = `documents/${user.id}/`
+    if (!source_url.startsWith(expectedPrefix)) {
+      throw createAppError("Unauthorized source document", 403, "UNAUTHORIZED_SOURCE")
+    }
+
+    // Verify the document actually exists and is owned by the user
+    const { data: sourceDoc, error: docError } = await supabase
+      .from("documents")
+      .select("id, user_id")
+      .eq("storage_path", source_url)
+      .single()
+
+    if (docError || !sourceDoc || sourceDoc.user_id !== user.id) {
+      throw createAppError("Source document not found or not owned by you", 404, "SOURCE_NOT_FOUND")
+    }
+  }
+
   // Document conversion - create a job
   const job = await service.createDocumentConversionJob({
     type,

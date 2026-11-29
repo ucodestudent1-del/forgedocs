@@ -9,7 +9,7 @@ import { cacheGet, cacheSet, cacheDel, cacheIncrement } from "@/lib/cache"
 import { logAuditEvent, getClientIp, getClientUserAgent } from "@/lib/audit"
 import { checkTierLimit, trackUsage } from "@/lib/tierLimits"
 import { withErrorBoundary, createAppError } from "@/lib/api-error"
-import { withTimeout } from "@/lib/with-timeout"
+import { withTimeout, SUPABASE_TIMEOUT_MS } from "@/lib/with-timeout"
 import { getApiUserId } from "@/lib/api-key"
 import { getGuestUserId, isGuestMode } from "@/lib/guest-session"
 import { encryptDocument, decryptDocument, isEncryptedDocument } from "@/lib/encryption"
@@ -21,8 +21,6 @@ import {
 } from "@/lib/account-authz"
 import { extractIdempotencyKey, checkIdempotencyKey, storeIdempotencyResult } from "@/lib/idempotency"
 import type { Database } from "@/types/database"
-
-const SUPABASE_TIMEOUT_MS = 10000
 
 const accountIdSchema = z
   .string()

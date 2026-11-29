@@ -1,6 +1,6 @@
 import { generateSecret as otpGenerateSecret, generateURI, verifySync } from "otplib"
 import QRCode from "qrcode"
-import { randomBytes, createHash, timingSafeEqual, createCipheriv, createDecipheriv, createHmac } from "crypto"
+import { randomBytes, createHash, timingSafeEqual, createCipheriv, createDecipheriv, createHmac, scryptSync } from "crypto"
 import logger from "@/lib/logger"
 
 export const MFA_ISSUER = "ForgeDocs"
@@ -140,7 +140,7 @@ export function generateSecret(): string {
 export function generateBackupCodes(count: number = 10): string[] {
   const codes: string[] = []
   for (let i = 0; i < count; i++) {
-    codes.push(randomBytes(4).toString("hex").toUpperCase())
+    codes.push(randomBytes(16).toString("hex").toUpperCase())
   }
   return codes
 }
@@ -171,16 +171,23 @@ export function hashBackupCode(code: string): string {
   if (!pepper) {
     throw new Error("MFA_BACKUP_CODE_PEPPER is not configured")
   }
-  return createHmac("sha256", pepper).update(code).digest("hex")
+  const salt = randomBytes(16).toString("hex")
+  const derived = scryptSync(code + pepper, salt, 64)
+  return `${salt}:${derived.toString("hex")}`
 }
 
-export function verifyBackupCode(hashedCode: string, providedCode: string): boolean {
+export function verifyBackupCode(storedHash: string, providedCode: string): boolean {
   const pepper = process.env.MFA_BACKUP_CODE_PEPPER
   if (!pepper) {
     throw new Error("MFA_BACKUP_CODE_PEPPER is not configured")
   }
-  const providedHash = hashBackupCode(providedCode)
-  // Always run timingSafeEqual without early length return to avoid
-  // length-based timing side channels.
-  return timingSafeEqual(Buffer.from(providedHash), Buffer.from(hashedCode))
+  const parts = storedHash.split(":")
+  if (parts.length !== 2) return false
+  const [salt, hash] = parts
+  try {
+    const derived = scryptSync(providedCode + pepper, salt, 64)
+    return timingSafeEqual(Buffer.from(hash, "hex"), derived)
+  } catch {
+    return false
+  }
 }

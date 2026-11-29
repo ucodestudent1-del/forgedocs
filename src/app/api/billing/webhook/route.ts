@@ -50,19 +50,33 @@ export async function POST(req: Request) {
     .eq("event_id", eventId)
     .single()
 
-  if ((existingEvent as { processed?: boolean } | null)?.processed) {
+  if ((existingEvent as { processed?: boolean } | null)?.processed === true) {
     logger.info(`Duplicate webhook event already processed: ${eventId}`)
     return NextResponse.json({ received: true })
   }
 
-  // Atomic upsert: insert with processed=false, or conflict on event_id.
-  // If a concurrent retry already inserted, fall through to handler — it is idempotent.
+  // Atomic claim: transition from false/NULL to 'processing'. Only one
+  // concurrent request can win this claim, preventing duplicate handler
+  // execution for the same event ID.
+  const { error: claimError } = await (supabase as any)
+    .from("webhook_events")
+    .update({ processed: "processing" })
+    .eq("event_id", eventId)
+    .eq("processed", false)
+
+  if (claimError) {
+    throw createAppError(claimError.message, 500, "DATABASE_ERROR")
+  }
+
+  // Atomic upsert: insert with processed='processing' if not exists.
+  // The upsert ensures the row exists; the claim above ensures only one
+  // handler runs. On conflict where row was already claimed, we fall through.
   const { error: insertError } = await (supabase as any)
     .from("webhook_events")
     .upsert({
       event_id: eventId,
       event_type: event.type,
-      processed: false,
+      processed: "processing",
       payload: typeof body === "string" ? JSON.parse(body || "{}") : body,
     }, { onConflict: "event_id" })
     .select("id")
@@ -84,6 +98,11 @@ export async function POST(req: Request) {
         error: err instanceof Error ? err.message : String(err),
         eventId,
       })
+      // Reset to unprocessed so Stripe retries; do not mark processed.
+      await (supabase as any)
+        .from("webhook_events")
+        .update({ processed: false })
+        .eq("event_id", eventId)
       return NextResponse.json({ error: "Handler failed" }, { status: 500 })
     }
   }

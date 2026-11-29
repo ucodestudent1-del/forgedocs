@@ -38,7 +38,11 @@ export function getClientIdentifier(request: Request): string {
     return `ip:${clientIp || "unknown"}`
   }
 
-  return `ip:unknown`
+  // No trusted proxy configured — use the raw peer address. This prevents all
+  // unauthenticated clients from sharing a single "ip:unknown" bucket, which
+  // would allow a single attacker to trigger global lockout for every user.
+  const rawIp = peerIp || "unknown"
+  return `ip:raw:${rawIp}`
 }
 
 export function getClientIp(request: Request): string | null {
