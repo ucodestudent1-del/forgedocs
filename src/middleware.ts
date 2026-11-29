@@ -313,9 +313,31 @@ const middlewarePipeline: MiddlewareFn[] = [
   withErrorHandling,
 ]
 
+function stripLocale(pathname: string): string {
+  const segments = pathname.split("/").filter(Boolean)
+  if (segments.length > 0 && segments[0].length === 2 && /^[a-z]{2}$/.test(segments[0])) {
+    return "/" + segments.slice(1).join("/")
+  }
+  return pathname
+}
+
+function isPublicPath(pathname: string): boolean {
+  const path = stripLocale(pathname)
+  const publicPaths = ["/", "/login", "/signup", "/forgot-password", "/reset-password", "/verify-email", "/auth", "/about", "/contact", "/blog", "/help", "/pricing", "/features", "/solutions", "/faq", "/terms", "/privacy", "/cancellation-policy", "/refund-policy", "/reader", "/document-generator", "/offline", "/api/auth/callback", "/api/auth/forgot-password", "/api/auth/reset-password", "/api/auth/signup", "/api/auth/login"]
+  if (publicPaths.includes(path)) return true
+  if (path.startsWith("/auth/")) return true
+  if (path.startsWith("/api/") && !path.startsWith("/api/documents") && !path.startsWith("/api/billing")) return true
+  return false
+}
+
 export async function middleware(request: NextRequest) {
-  await ensureEnvValidated()
   const requestId = request.headers.get("x-request-id") ?? generateRequestId()
+
+  const pathname = request.nextUrl.pathname
+
+  if (!isPublicPath(pathname)) {
+    await ensureEnvValidated()
+  }
 
   let response = NextResponse.next()
   response.headers.set("x-request-id", requestId)
