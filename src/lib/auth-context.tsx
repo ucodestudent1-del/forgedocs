@@ -135,7 +135,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     return () => {
       mounted = false
-      authListener?.subscription.unsubscribe()
+      authListener?.unsubscribe()
     }
   }, [refreshProfile])
 
