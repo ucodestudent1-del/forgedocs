@@ -40,6 +40,19 @@ jest.mock('@/lib/supabase', () => ({
       single: jest.fn().mockResolvedValue({ data: { id: 'doc-1' }, error: null }),
     })),
   })),
+  createRouteAuthClient: jest.fn(() => ({
+    auth: {
+      getUser: jest.fn().mockResolvedValue({ data: { user: { id: 'user-123' } }, error: null }),
+    },
+    from: jest.fn(() => ({
+      select: jest.fn().mockReturnThis(),
+      eq: jest.fn().mockReturnThis(),
+      order: jest.fn().mockReturnThis(),
+      range: jest.fn().mockResolvedValue({ data: [], error: null, count: 0 }),
+      insert: jest.fn().mockReturnThis(),
+      single: jest.fn().mockResolvedValue({ data: { id: 'doc-1' }, error: null }),
+    })),
+  })),
 }))
 
 jest.mock('@/lib/csrf', () => ({
@@ -73,6 +86,14 @@ describe('Documents API', () => {
       const { getPooledRouteClient } = require('@/lib/supabase')
       getPooledRouteClient.mockReturnValue({
         auth: { getUser: jest.fn().mockResolvedValue({ data: { user: null }, error: null }) },
+        from: jest.fn(() => ({
+          select: jest.fn().mockReturnThis(),
+          eq: jest.fn().mockReturnThis(),
+          order: jest.fn().mockReturnThis(),
+          range: jest.fn().mockResolvedValue({ data: [], error: null, count: 0 }),
+          insert: jest.fn().mockReturnThis(),
+          single: jest.fn().mockResolvedValue({ data: { id: 'doc-1' }, error: null }),
+        })),
       })
 
       const req = new Request('http://localhost/api/documents')

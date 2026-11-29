@@ -17,6 +17,7 @@ interface PresenceUser {
   cursor_position: { x: number; y: number } | null
   selection: { start: number; end: number } | null
   last_seen_at: string
+  color?: string
 }
 
 const USER_COLORS = [
@@ -66,8 +67,8 @@ export function CollaborativePresence({
 
   useEffect(() => {
     const editor = document.querySelector('[role="textbox"]')
-    editor?.addEventListener("mousemove", handleMouseMove)
-    return () => editor?.removeEventListener("mousemove", handleMouseMove)
+    editor?.addEventListener("mousemove" as any, handleMouseMove)
+    return () => editor?.removeEventListener("mousemove" as any, handleMouseMove)
   }, [handleMouseMove])
 
   useEffect(() => {

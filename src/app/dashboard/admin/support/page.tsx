@@ -84,10 +84,8 @@ export default async function AdminSupportPage() {
             href="/dashboard"
             className="inline-flex items-center gap-2 px-6 py-3 text-sm font-medium text-primary-foreground bg-primary rounded-lg hover:bg-primary/90 transition-colors"
           >
-            <Link className="inline-flex items-center gap-2 px-6 py-3 text-sm font-medium text-primary-foreground bg-primary rounded-lg hover:bg-primary/90 transition-colors">
-              <Ticket className="h-4 w-4 mr-2" />
-              Back to Dashboard
-            </Link>
+            <Ticket className="h-4 w-4 mr-2" />
+            Back to Dashboard
           </Link>
         </div>
       </div>
@@ -111,7 +109,7 @@ export default async function AdminSupportPage() {
       case "open":
         return <Badge variant="destructive">Open</Badge>
       case "pending":
-        return <Badge variant="warning">Pending</Badge>
+        return <Badge variant="secondary">Pending</Badge>
       case "resolved":
         return <Badge variant="default">Resolved</Badge>
       case "closed":

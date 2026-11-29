@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach, jest } from "@jest/globals"
 
 jest.mock("@/lib/supabase", () => ({
   getPooledRouteClient: jest.fn(),
+  createRouteAuthClient: jest.fn(),
+  createRouteClient: jest.fn(),
 }))
 
 jest.mock("@/lib/cache", () => ({
@@ -12,7 +14,7 @@ jest.mock("@/lib/cache", () => ({
 
 import { getTierLimits, checkTierLimit, trackUsage, hasFeatureForUser } from "@/lib/tierLimits"
 
-const mockGetRouteClient = jest.requireMock("@/lib/supabase").getPooledRouteClient
+const mockGetRouteClient = jest.requireMock("@/lib/supabase").createRouteAuthClient
 
 describe("Tier Limits", () => {
   beforeEach(() => {

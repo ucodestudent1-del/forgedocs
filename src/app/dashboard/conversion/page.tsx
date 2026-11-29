@@ -125,7 +125,7 @@ export default function ConversionPage() {
     setSelectedSourceUrl("")
   }
 
-  async function handleDocumentConvert() {
+  async function handleConvert() {
     if (activeTab === "document") {
       await handleDocumentConvert()
     } else if (activeTab === "unit") {

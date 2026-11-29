@@ -112,28 +112,33 @@ async function withBodySizeLimit(request: NextRequest, response: NextResponse): 
 async function withPageAuthRedirects(request: NextRequest, response: NextResponse): Promise<NextResponse | void> {
   const pathname = request.nextUrl.pathname
   const isProtectedPage = CONFIG.auth.protectedRoutes.some((route) => pathname.startsWith(route))
+  const isApiRoute = pathname.startsWith("/api/")
+  
+  const supabase = await createRouteAuthClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  
+  // Set user ID header for rate limiting (session-based auth) on API routes
+  if (isApiRoute && user) {
+    response.headers.set("x-api-user-id", user.id)
+  }
   
   if (isProtectedPage) {
-    const supabase = await createRouteAuthClient()
-    const { data: { user } } = await supabase.auth.getUser()
-    
     if (!user) {
       const loginUrl = new URL("/login", request.url)
       loginUrl.searchParams.set("redirect", pathname)
       return NextResponse.redirect(loginUrl)
     }
     
-    // Set user ID header for rate limiting (session-based auth)
     response.headers.set("x-api-user-id", user.id)
   }
 }
 
 async function withApiVersioning(request: NextRequest, response: NextResponse): Promise<NextResponse> {
-  const { version, isDeprecated } = parseApiVersion(request)
+  const { version, deprecated } = parseApiVersion(request.headers)
   Object.entries(apiVersionHeaders(version)).forEach(([key, value]) => {
     response.headers.set(key, value)
   })
-  if (isDeprecated) {
+  if (deprecated) {
     response.headers.set("Sunset", "Sat, 01 Jan 2026 00:00:00 GMT")
     response.headers.set("Deprecation", "true")
   }
@@ -163,18 +168,33 @@ async function withPermissionEnforcement(request: NextRequest, response: NextRes
   if (!requiredPermission) return
 
   const apiKey = request.headers.get("x-api-key")
-  if (!apiKey) {
-    return NextResponse.json(
-      { error: "API key required" },
-      { status: 401 }
-    )
+  const apiUserId = request.headers.get("x-api-user-id")
+
+  // API key auth: validate key and permissions
+  if (apiKey) {
+    const validation = await validateApiKey(apiKey)
+    if (!validation) {
+      return NextResponse.json(
+        { error: "Invalid API key" },
+        { status: 401 }
+      )
+    }
+    const hasPermission = await checkApiKeyPermissions(validation.key.permissions, requiredPermission)
+    if (!hasPermission.allowed) {
+      return NextResponse.json(
+        { error: `Insufficient permissions: ${requiredPermission.join(", ")} required` },
+        { status: 403 }
+      )
+    }
+    return
   }
 
-  const hasPermission = await checkApiKeyPermissions(apiKey, requiredPermission)
-  if (!hasPermission) {
+  // Session-based auth: user must be authenticated (x-api-user-id set by withPageAuthRedirects)
+  // Session users are assumed to have full access to their own resources
+  if (!apiUserId) {
     return NextResponse.json(
-      { error: `Insufficient permissions: ${requiredPermission} required` },
-      { status: 403 }
+      { error: "Authentication required" },
+      { status: 401 }
     )
   }
 }
@@ -247,7 +267,7 @@ export async function middleware(request: NextRequest) {
     if (result instanceof NextResponse) {
       return result
     }
-    if (result) {
+    if (result !== undefined) {
       response = result
     }
   }

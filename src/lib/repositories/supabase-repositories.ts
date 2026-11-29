@@ -92,11 +92,12 @@ export class SupabaseUsageRepository implements UsageRepository {
   }
 
   async trackUsage(userId: string, metric: string, quantity: number): Promise<void> {
-    await (this.supabase.from('usage_records').insert({
-      user_id: userId,
-      metric,
-      quantity,
-    }) as any)
+    await (this.supabase.from('usage_records') as any)
+      .insert({
+        user_id: userId,
+        metric,
+        quantity,
+      })
   }
 }
 
@@ -105,13 +106,13 @@ export class SupabaseDocumentRepository implements DocumentRepository {
 
   async create(userId: string, data: DocumentCreateData): Promise<Document> {
     const { data: doc, error } = await (this.supabase
-      .from('documents')
+      .from('documents') as any)
       .insert({
         user_id: userId,
         ...data,
       })
       .select()
-      .single() as any)
+      .single()
 
     if (error) throw error
     return doc as Document
@@ -151,12 +152,12 @@ export class SupabaseDocumentRepository implements DocumentRepository {
 
   async update(id: string, userId: string, data: Partial<Document>): Promise<Document> {
     const { data: doc, error } = await (this.supabase
-      .from('documents')
+      .from('documents') as any)
       .update(data)
       .eq('id', id)
       .eq('user_id', userId)
       .select()
-      .single() as any)
+      .single()
 
     if (error) throw error
     return doc as Document
@@ -194,8 +195,8 @@ export class SupabaseTemplateRepository implements TemplateRepository {
   constructor(private supabase: SupabaseClient<Database>) {}
 
   async create(userId: string, data: TemplateCreateData): Promise<Template> {
-    const { data: template, error } = await this.supabase
-      .from('templates')
+    const { data: template, error } = await (this.supabase
+      .from('templates') as any)
       .insert({
         user_id: userId,
         ...data,
@@ -278,8 +279,8 @@ export class SupabaseTemplateRepository implements TemplateRepository {
   }
 
   async update(id: string, userId: string, data: Partial<Template>): Promise<Template> {
-    const { data: template, error } = await this.supabase
-      .from('templates')
+    const { data: template, error } = await (this.supabase
+      .from('templates') as any)
       .update(data)
       .eq('id', id)
       .eq('user_id', userId)
@@ -291,8 +292,8 @@ export class SupabaseTemplateRepository implements TemplateRepository {
   }
 
   async delete(id: string, userId: string): Promise<void> {
-    const { error } = await this.supabase
-      .from('templates')
+    const { error } = await (this.supabase
+      .from('templates') as any)
       .delete()
       .eq('id', id)
       .eq('user_id', userId)
@@ -301,7 +302,7 @@ export class SupabaseTemplateRepository implements TemplateRepository {
   }
 
   async incrementUsage(id: string): Promise<void> {
-    await this.supabase.rpc('increment_template_usage', { template_id: id })
+    await (this.supabase as any).rpc('increment_template_usage', { template_id: id })
   }
 }
 
@@ -309,8 +310,8 @@ export class SupabaseConversionJobRepository implements ConversionJobRepository 
   constructor(private supabase: SupabaseClient<Database>) {}
 
   async create(data: ConversionJobCreateData): Promise<ConversionJob> {
-    const { data: job, error } = await this.supabase
-      .from('conversion_jobs')
+    const { data: job, error } = await (this.supabase
+      .from('conversion_jobs') as any)
       .insert(data)
       .select()
       .single()
@@ -320,8 +321,8 @@ export class SupabaseConversionJobRepository implements ConversionJobRepository 
   }
 
   async findById(id: string): Promise<ConversionJob | null> {
-    const { data } = await this.supabase
-      .from('conversion_jobs')
+    const { data } = await (this.supabase
+      .from('conversion_jobs') as any)
       .select('*')
       .eq('id', id)
       .single()
@@ -333,8 +334,8 @@ export class SupabaseConversionJobRepository implements ConversionJobRepository 
     const { page = 1, limit = 20, status } = options
     const offset = (page - 1) * limit
 
-    let query = this.supabase
-      .from('conversion_jobs')
+    let query = (this.supabase
+      .from('conversion_jobs') as any)
       .select('*, source_document:documents(title)', { count: 'exact' })
       .eq('user_id', userId)
       .order('created_at', { ascending: false })
@@ -351,8 +352,8 @@ export class SupabaseConversionJobRepository implements ConversionJobRepository 
   }
 
   async updateStatus(id: string, status: string, data: Partial<ConversionJob> = {}): Promise<ConversionJob> {
-    const { data: job, error } = await this.supabase
-      .from('conversion_jobs')
+    const { data: job, error } = await (this.supabase
+      .from('conversion_jobs') as any)
       .update({ status, ...data })
       .eq('id', id)
       .select()
@@ -367,8 +368,8 @@ export class SupabaseWebhookRepository implements WebhookRepository {
   constructor(private supabase: SupabaseClient<Database>) {}
 
   async create(userId: string, data: WebhookCreateData): Promise<WebhookEndpoint> {
-    const { data: endpoint, error } = await this.supabase
-      .from('webhook_endpoints')
+    const { data: endpoint, error } = await (this.supabase
+      .from('webhook_endpoints') as any)
       .insert({
         user_id: userId,
         ...data,
@@ -381,8 +382,8 @@ export class SupabaseWebhookRepository implements WebhookRepository {
   }
 
   async findByUserId(userId: string): Promise<WebhookEndpoint[]> {
-    const { data } = await this.supabase
-      .from('webhook_endpoints')
+    const { data } = await (this.supabase
+      .from('webhook_endpoints') as any)
       .select('*')
       .eq('user_id', userId)
       .order('created_at', { ascending: false })
@@ -391,8 +392,8 @@ export class SupabaseWebhookRepository implements WebhookRepository {
   }
 
   async findById(id: string, userId: string): Promise<WebhookEndpoint | null> {
-    const { data } = await this.supabase
-      .from('webhook_endpoints')
+    const { data } = await (this.supabase
+      .from('webhook_endpoints') as any)
       .select('*')
       .eq('id', id)
       .eq('user_id', userId)
@@ -402,8 +403,8 @@ export class SupabaseWebhookRepository implements WebhookRepository {
   }
 
   async update(id: string, userId: string, data: Partial<WebhookEndpoint>): Promise<WebhookEndpoint> {
-    const { data: endpoint, error } = await this.supabase
-      .from('webhook_endpoints')
+    const { data: endpoint, error } = await (this.supabase
+      .from('webhook_endpoints') as any)
       .update(data)
       .eq('id', id)
       .eq('user_id', userId)
@@ -415,8 +416,8 @@ export class SupabaseWebhookRepository implements WebhookRepository {
   }
 
   async delete(id: string, userId: string): Promise<void> {
-    const { error } = await this.supabase
-      .from('webhook_endpoints')
+    const { error } = await (this.supabase
+      .from('webhook_endpoints') as any)
       .delete()
       .eq('id', id)
       .eq('user_id', userId)
@@ -425,8 +426,8 @@ export class SupabaseWebhookRepository implements WebhookRepository {
   }
 
   async findActiveByUserId(userId: string): Promise<WebhookEndpoint[]> {
-    const { data } = await this.supabase
-      .from('webhook_endpoints')
+    const { data } = await (this.supabase
+      .from('webhook_endpoints') as any)
       .select('*')
       .eq('user_id', userId)
       .eq('is_active', true)
@@ -439,7 +440,7 @@ export class SupabaseAuditRepository implements AuditRepository {
   constructor(private supabase: SupabaseClient<Database>) {}
 
   async insert(event: AuditEventInput): Promise<void> {
-    const { error } = await this.supabase.from('audit_logs').insert({
+    const { error } = await (this.supabase.from('audit_logs') as any).insert({
       user_id: event.user_id,
       action: event.action,
       entity_type: event.entity_type,

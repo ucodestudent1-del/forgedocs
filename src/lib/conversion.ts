@@ -451,7 +451,7 @@ export const FORMAT_REGISTRY: Record<string, ConversionFormat> = Object.fromEntr
 )
 
 export function getUnitCategories(): string[] {
-  return Array.from(new Set(formatRegistryInstance.getAllFormats().filter(f => f.category === "unit").map(f => f.category)))
+  return Array.from(new Set(formatRegistryInstance.getAllFormats().filter(f => f.category === "unit").map(f => f.id)))
 }
 
 export function getUnitPairs(category: string): Array<{ from: string; to: string; factor: number }> {

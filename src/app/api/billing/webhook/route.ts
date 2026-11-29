@@ -57,7 +57,7 @@ export async function POST(req: Request) {
 
   // Atomic upsert: insert with processed=false, or conflict on event_id.
   // If a concurrent retry already inserted, fall through to handler — it is idempotent.
-  const { error: insertError } = await supabase
+  const { error: insertError } = await (supabase as any)
     .from("webhook_events")
     .upsert({
       event_id: eventId,
@@ -89,7 +89,7 @@ export async function POST(req: Request) {
   }
 
   // Mark as processed only after successful handler execution.
-  const { error: updateError } = await supabase
+  const { error: updateError } = await (supabase as any)
     .from("webhook_events")
     .update({ processed: true, processed_at: new Date().toISOString() })
     .eq("event_id", eventId)

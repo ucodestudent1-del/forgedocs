@@ -121,7 +121,12 @@ const circuitBreakers = new Map<string, CircuitBreaker>()
 
 export function getCircuitBreaker(name: string, config?: CircuitBreakerConfig): CircuitBreaker {
   if (!circuitBreakers.has(name)) {
-    circuitBreakers.set(name, new CircuitBreaker(config ?? {}))
+    circuitBreakers.set(name, new CircuitBreaker({
+      failureThreshold: config?.failureThreshold ?? 5,
+      successThreshold: config?.successThreshold ?? 2,
+      timeout: config?.timeout ?? 30000,
+      onStateChange: config?.onStateChange,
+    }))
   }
   return circuitBreakers.get(name)!
 }

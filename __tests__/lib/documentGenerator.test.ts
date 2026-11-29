@@ -37,8 +37,8 @@ describe('DocumentGenerator', () => {
       expect(generator.getTemplateInfo().id).toBe('professional_service_agreement')
     })
 
-    it('should generate HTML with replaced placeholders', () => {
-      const html = generator.generateHTML()
+    it('should generate HTML with replaced placeholders', async () => {
+      const html = await generator.generateHTML()
       expect(html).toContain('Acme Corp')
       expect(html).toContain('ForgeDocs Inc')
       expect(html).toContain('Software development services')
@@ -47,14 +47,14 @@ describe('DocumentGenerator', () => {
       expect(html).toContain('California')
     })
 
-    it('should include template styling in HTML', () => {
-      const html = generator.generateHTML()
+    it('should include template styling in HTML', async () => {
+      const html = await generator.generateHTML()
       expect(html).toContain('Times New Roman')
       expect(html).toContain('14pt')
     })
 
-    it('should include all template sections', () => {
-      const html = generator.generateHTML()
+    it('should include all template sections', async () => {
+      const html = await generator.generateHTML()
       expect(html).toContain('Parties')
       expect(html).toContain('Scope of Services')
       expect(html).toContain('Term & Termination')
@@ -65,8 +65,8 @@ describe('DocumentGenerator', () => {
       expect(html).toContain('Signature Block')
     })
 
-    it('should include signature block with both parties', () => {
-      const html = generator.generateHTML()
+    it('should include signature block with both parties', async () => {
+      const html = await generator.generateHTML()
       expect(html).toContain('Signature:')
       expect(html).toContain('John Doe')
       expect(html).toContain('CEO')

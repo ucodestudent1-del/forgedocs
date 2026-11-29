@@ -6,31 +6,31 @@ describe('Auth Utilities', () => {
     it('should reject passwords shorter than 8 characters', () => {
       const result = validatePassword('short1!')
       expect(result.valid).toBe(false)
-      expect(result.errors).toContain('Password does not meet security requirements')
+      expect(result.errors).toContain('Password must be at least 8 characters')
     })
 
     it('should reject passwords without uppercase', () => {
       const result = validatePassword('lowercase1!')
       expect(result.valid).toBe(false)
-      expect(result.errors).toContain('Password does not meet security requirements')
+      expect(result.errors).toContain('Password must contain at least one uppercase letter')
     })
 
     it('should reject passwords without lowercase', () => {
       const result = validatePassword('UPPERCASE1!')
       expect(result.valid).toBe(false)
-      expect(result.errors).toContain('Password does not meet security requirements')
+      expect(result.errors).toContain('Password must contain at least one lowercase letter')
     })
 
     it('should reject passwords without numbers', () => {
       const result = validatePassword('NoNumbers!')
       expect(result.valid).toBe(false)
-      expect(result.errors).toContain('Password does not meet security requirements')
+      expect(result.errors).toContain('Password must contain at least one number')
     })
 
     it('should reject passwords without special characters', () => {
       const result = validatePassword('NoSpecial123')
       expect(result.valid).toBe(false)
-      expect(result.errors).toContain('Password does not meet security requirements')
+      expect(result.errors).toContain('Password must contain at least one special character')
     })
 
     it('should accept valid passwords', () => {

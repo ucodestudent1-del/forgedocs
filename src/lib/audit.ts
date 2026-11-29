@@ -17,11 +17,11 @@ export interface AuditEventInput {
 // In-memory retry queue for audit events that fail to write to the DB.
 // Protected by a mutex to prevent race conditions in concurrent invocations.
 // Uses circular buffer for O(1) push/pop operations.
-const auditRetryQueue: AuditEventInput[] = []
+export const auditRetryQueue: AuditEventInput[] = []
 let queueHead = 0
 let queueLock = Promise.resolve()
-const AUDIT_MAX_RETRY_QUEUE = 1000
-const QUEUE_COMPACT_THRESHOLD = 100
+export const AUDIT_MAX_RETRY_QUEUE = 1000
+export const QUEUE_COMPACT_THRESHOLD = 100
 let queueDroppedCount = 0
 
 async function withQueueLock<T>(fn: () => Promise<T> | T): Promise<T> {
@@ -55,7 +55,7 @@ export function getAuditRetryQueueStats(): { length: number; dropped: number; he
   }
 }
 
-async function enqueueAuditRetry(input: AuditEventInput): Promise<void> {
+export async function enqueueAuditRetry(input: AuditEventInput): Promise<void> {
   await withQueueLock(() => {
     const queueLength = auditRetryQueue.length - queueHead
     if (queueLength >= AUDIT_MAX_RETRY_QUEUE) {

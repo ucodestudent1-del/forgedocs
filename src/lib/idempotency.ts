@@ -21,7 +21,7 @@ export async function checkIdempotencyKey(
     const key = `${IDEMPOTENCY_PREFIX}${userId}:${idempotencyKey}`
 
     // Check if key exists
-    const { data: existing } = await supabase
+    const { data: existing } = await (supabase as any)
       .from("idempotency_keys")
       .select("response_body, status_code, created_at")
       .eq("key", key)
@@ -40,7 +40,7 @@ export async function checkIdempotencyKey(
     }
 
     // Create placeholder entry to prevent race conditions
-    const { error: insertError } = await supabase
+    const { error: insertError } = await (supabase as any)
       .from("idempotency_keys")
       .insert({
         key,
@@ -75,7 +75,7 @@ export async function storeIdempotencyResult(
     const clonedResponse = response.clone()
     const body = await clonedResponse.text()
 
-    await supabase
+    await (supabase as any)
       .from("idempotency_keys")
       .update({
         response_body: body,

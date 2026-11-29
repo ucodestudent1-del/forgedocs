@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "crypto"
-import { createReadOnlyClient } from "@/lib/supabase"
+import { createReadOnlyClient, createRouteAuthClient } from "@/lib/supabase"
 import { checkRateLimit } from "@/lib/rate-limiter"
 
 export const API_KEY_PREFIX = "sk_live"

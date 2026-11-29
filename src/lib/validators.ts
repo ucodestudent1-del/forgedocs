@@ -61,13 +61,13 @@ export const conversionJobSchema = z.object({
   target_format: z.string().min(1),
   source_url: z.string().optional(),
   value: z.string().optional(),
-  options: z.record(z.unknown()).optional(),
+  options: z.record(z.string(), z.unknown()).optional(),
   source_document_id: uuidSchema.optional(),
 })
 
 export const apiKeyCreateSchema = z.object({
   name: z.string().min(1).max(100),
-  permissions: z.record(z.boolean()).optional(),
+  permissions: z.record(z.string(), z.boolean()).optional(),
   expires_at: z.string().datetime().optional(),
 })
 

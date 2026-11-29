@@ -247,7 +247,7 @@ webhookWorker.on("failed", async (job, err) => {
 
 webhookWorker.on("stalled", (job) => {
   if (job) {
-    logger.warn("Webhook delivery stalled", { jobId: job.id, endpointId: job.data.endpointId })
+    logger.warn("Webhook delivery stalled", { jobId: (job as any).id, endpointId: (job as any).data.endpointId })
   }
 })
 

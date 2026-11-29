@@ -45,14 +45,20 @@ function singleResult(result: any) {
     single: jest.fn().mockResolvedValue(result),
     update: jest.fn().mockReturnThis(),
     insert: jest.fn().mockReturnThis(),
+    upsert: jest.fn().mockReturnThis(),
   }
   return base
 }
 
 function insertMockFn() {
   const select = jest.fn().mockResolvedValue({ data: [{ id: 'wh-1' }], error: null })
-  const insert = jest.fn().mockImplementation(() => ({ select }))
-  return insert
+  const obj = {
+    select: jest.fn().mockReturnThis(),
+    insert: jest.fn().mockReturnThis(),
+    upsert: jest.fn().mockImplementation(() => ({ select })),
+    update: jest.fn().mockReturnThis(),
+  }
+  return obj
 }
 
 function makeRequest(body: string, signature: string) {
@@ -99,6 +105,9 @@ describe('Billing webhook idempotency', () => {
             eq: jest.fn().mockReturnThis(),
             single: jest.fn().mockResolvedValue({ data: null, error: { code: 'PGRST116' } }),
             insert: insertMock,
+            upsert: jest.fn().mockReturnValue({
+              select: jest.fn().mockResolvedValue({ data: [{ id: 'wh-1' }], error: null }),
+            }),
             update: jest.fn().mockReturnThis(),
           }
         : singleResult(null)
@@ -110,7 +119,7 @@ describe('Billing webhook idempotency', () => {
     expect(res.status).toBe(200)
     expect(data.received).toBe(true)
     expect(handler).toHaveBeenCalled()
-    expect(insertMock).toHaveBeenCalled()
+    expect(insertMock.insert).toHaveBeenCalled()
   })
 
   it('returns 500 and does not mark the event processed when the handler fails', async () => {
@@ -126,6 +135,9 @@ describe('Billing webhook idempotency', () => {
             eq: jest.fn().mockReturnThis(),
             single: jest.fn().mockResolvedValue({ data: null, error: { code: 'PGRST116' } }),
             insert: insertMock,
+            upsert: jest.fn().mockReturnValue({
+              select: jest.fn().mockResolvedValue({ data: [{ id: 'wh-1' }], error: null }),
+            }),
             update: updateMock,
           }
         : singleResult(null)

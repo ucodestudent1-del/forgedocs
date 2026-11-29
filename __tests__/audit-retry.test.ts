@@ -1,4 +1,4 @@
-import { logAuditEvent, flushAuditRetryQueue, enqueueAuditRetry } from "@/lib/audit"
+import { logAuditEvent, flushAuditRetryQueue, enqueueAuditRetry, auditRetryQueue, AUDIT_MAX_RETRY_QUEUE, QUEUE_COMPACT_THRESHOLD, getAuditRetryQueueStats } from "@/lib/audit"
 import { createRouteAuthClient } from "@/lib/supabase"
 
 jest.mock("@/lib/supabase")
@@ -15,13 +15,13 @@ jest.mock("@/lib/logger", () => ({
 describe("Audit Log Retry Queue", () => {
   beforeEach(() => {
     jest.clearAllMocks()
-    // Reset the module to clear the queue
-    jest.resetModules()
+    // Clear the queue between tests
+    auditRetryQueue.length = 0
   })
 
   it("enqueues failed audit events for retry", async () => {
-    const { createRouteAuthClient } = require("@/lib/supabase")
-    createRouteAuthClient.mockResolvedValue({
+    const { createRouteAuthClient: mockCreateClient } = require("@/lib/supabase")
+    mockCreateClient.mockResolvedValue({
       from: jest.fn().mockReturnThis(),
       insert: jest.fn().mockRejectedValue(new Error("DB down")),
     })
@@ -33,14 +33,13 @@ describe("Audit Log Retry Queue", () => {
     })
 
     // Should have enqueued for retry
-    const { auditRetryQueue } = require("@/lib/audit")
     expect(auditRetryQueue.length).toBeGreaterThan(0)
   })
 
   it("flushes retry queue on recovery", async () => {
     const mockInsert = jest.fn().mockResolvedValue({ error: null })
-    const { createRouteAuthClient } = require("@/lib/supabase")
-    createRouteAuthClient.mockResolvedValue({
+    const { createRouteAuthClient: mockCreateClient } = require("@/lib/supabase")
+    mockCreateClient.mockResolvedValue({
       from: jest.fn().mockReturnThis(),
       insert: mockInsert,
     })
@@ -63,8 +62,8 @@ describe("Audit Log Retry Queue", () => {
   })
 
   it("re-queues items that still fail", async () => {
-    const { createRouteAuthClient } = require("@/lib/supabase")
-    createRouteAuthClient.mockResolvedValue({
+    const { createRouteAuthClient: mockCreateClient } = require("@/lib/supabase")
+    mockCreateClient.mockResolvedValue({
       from: jest.fn().mockReturnThis(),
       insert: jest.fn().mockRejectedValue(new Error("Still down")),
     })
@@ -78,49 +77,45 @@ describe("Audit Log Retry Queue", () => {
     await flushAuditRetryQueue()
 
     // Should still be in queue
-    const { auditRetryQueue } = require("@/lib/audit")
     expect(auditRetryQueue.length).toBeGreaterThan(0)
   })
 
   it("handles queue overflow with O(1) drop oldest", async () => {
-    const { AUDIT_MAX_RETRY_QUEUE, auditRetryQueue, enqueueAuditRetry: internalEnqueue } = require("@/lib/audit")
-    
     // Fill queue beyond capacity
     for (let i = 0; i < AUDIT_MAX_RETRY_QUEUE + 10; i++) {
-      await internalEnqueue({
+      await enqueueAuditRetry({
         userId: `user-${i}`,
         action: `action-${i}`,
         severity: "low",
       })
     }
 
-    expect(auditRetryQueue.length).toBeLessThanOrEqual(AUDIT_MAX_RETRY_QUEUE)
+    // getAuditRetryQueueStats returns the actual active queue length (excluding dropped head items)
+    expect(getAuditRetryQueueStats().length).toBeLessThanOrEqual(AUDIT_MAX_RETRY_QUEUE)
   })
 
   it("compacts queue when head threshold exceeded", async () => {
-    const { auditRetryQueue, QUEUE_COMPACT_THRESHOLD, enqueueAuditRetry: internalEnqueue } = require("@/lib/audit")
-    
     // Add items
     for (let i = 0; i < QUEUE_COMPACT_THRESHOLD + 5; i++) {
-      await internalEnqueue({
+      await enqueueAuditRetry({
         userId: `user-${i}`,
         action: `action-${i}`,
         severity: "low",
       })
     }
-    
+
     // Remove some from head
     for (let i = 0; i < QUEUE_COMPACT_THRESHOLD + 2; i++) {
       auditRetryQueue.shift()
     }
-    
+
     // Add one more to trigger compaction
-    await internalEnqueue({
+    await enqueueAuditRetry({
       userId: "user-new",
       action: "action-new",
       severity: "low",
     })
-    
+
     // Queue should be compacted
     expect(auditRetryQueue[0]).not.toBeUndefined()
   })

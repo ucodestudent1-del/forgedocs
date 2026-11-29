@@ -6,6 +6,10 @@ module.exports = {
   testMatch: ['**/*.test.ts', '**/*.test.tsx'],
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
+    '\\.(css|less|scss|sass)$': 'identity-obj-proxy',
+    '^server-only$': '<rootDir>/__tests__/mocks/server-only.ts',
+    '^bullmq$': '<rootDir>/__tests__/mocks/bullmq.ts',
+    '^otplib$': '<rootDir>/__tests__/mocks/otplib.ts',
   },
   setupFilesAfterEnv: ['<rootDir>/__tests__/setup.tsx'],
   collectCoverageFrom: [
@@ -15,17 +19,14 @@ module.exports = {
   ],
   coverageDirectory: 'coverage',
   coverageReporters: ['text', 'lcov', 'html'],
-  moduleNameMapper: {
-    '^@/(.*)$': '<rootDir>/src/$1',
-    '\\.(css|less|scss|sass)$': 'identity-obj-proxy',
-    '^server-only$': '<rootDir>/__tests__/mocks/server-only.ts',
-    '^bullmq$': '<rootDir>/__tests__/mocks/bullmq.ts',
-  },
   transform: {
     '^.+\\.(ts|tsx)$': ['ts-jest', {
       tsconfig: 'tsconfig.json',
     }],
   },
+  transformIgnorePatterns: [
+    '/node_modules/',
+  ],
   testTimeout: 10000,
   verbose: true,
 }

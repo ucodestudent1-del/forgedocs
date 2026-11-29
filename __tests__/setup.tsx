@@ -134,6 +134,13 @@ global.Request = class MockRequest {
   }
 } as any
 
+// Polyfill TextEncoder/TextDecoder for Node.js crypto modules in jsdom
+if (typeof global.TextEncoder === 'undefined') {
+  const { TextEncoder, TextDecoder } = require('util')
+  global.TextEncoder = TextEncoder
+  global.TextDecoder = TextDecoder
+}
+
 global.Response = class MockResponse {
   status: number
   statusText: string

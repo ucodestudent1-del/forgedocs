@@ -22,6 +22,11 @@ if (process.env.NODE_ENV === "production" && process.env.SENTRY_DSN) {
   })
 }
 
+const redisConnection = {
+  host: process.env.REDIS_HOST || "localhost",
+  port: parseInt(process.env.REDIS_PORT || "6379", 10),
+}
+
 // Dead-letter queue for failed conversion jobs after all retries are exhausted.
 const dlq = new Queue("document-conversion-dlq", {
   connection: redisConnection,
@@ -70,11 +75,6 @@ const redisCircuitBreaker = getCircuitBreaker("redis", {
   timeout: 30000,
   onStateChange: (state) => logger.warn("Redis circuit breaker state change", { state }),
 })
-
-const redisConnection = {
-  host: process.env.REDIS_HOST || "localhost",
-  port: parseInt(process.env.REDIS_PORT || "6379", 10),
-}
 
 const ALLOWED_LIBREOFFICE_FORMATS = new Set([
   "pdf", "docx", "doc", "xlsx", "xls", "pptx", "ppt", "odt", "ods", "odp",
@@ -174,7 +174,7 @@ async function renewLeaderLock(): Promise<void> {
 
   // Atomic renew - only extends TTL if we still own the lock
   const result = await withRedisCircuitBreaker(() =>
-    redisClient.eval(RENEW_LOCK_LUA, 1, LEADER_LOCK_KEY, leaderLockValue, LEADER_LOCK_TTL_MS)
+    redisClient.eval(RENEW_LOCK_LUA, 1, LEADER_LOCK_KEY, leaderLockValue!, LEADER_LOCK_TTL_MS)
   )
   if (result === 0) {
     isLeader = false
@@ -190,7 +190,7 @@ async function releaseLeaderLock(): Promise<void> {
 
   // Atomic release - only deletes if we still own the lock
   await withRedisCircuitBreaker(() =>
-    redisClient.eval(RELEASE_LOCK_LUA, 1, LEADER_LOCK_KEY, leaderLockValue)
+    redisClient.eval(RELEASE_LOCK_LUA, 1, LEADER_LOCK_KEY, leaderLockValue!)
   )
   isLeader = false
   leaderLockValue = null
@@ -244,7 +244,6 @@ async function reconstructFromPDF(sourcePath: string, targetFormat: string): Pro
     disableAutoFetch: true,
     disableStream: false,
     disableRange: false,
-    chunkedViewerLoading: true,
   })
   const pdf = await loadingTask.promise
   const numPages = pdf.numPages
@@ -374,13 +373,15 @@ const worker = new Worker<ConversionJobData, { success: boolean; outputUrl?: str
       throw new Error("Job claimed by another worker or not pending")
     }
 
+    try {
     // Update job status to processing in Supabase (only if still pending to avoid stale transitions)
-    const { error: statusError } = await withSupabaseCircuitBreaker(() =>
-      supabase
-        .from("conversion_jobs")
+    const { error: statusError } = await withSupabaseCircuitBreaker<{ error: any }>(() =>
+      (supabase
+        .from("conversion_jobs") as any)
         .update({ status: "processing", started_at: new Date().toISOString(), locked_by: fenceToken })
         .eq("id", jobId)
         .eq("status", "pending")
+        .select()
     )
 
     if (statusError) {
@@ -391,8 +392,8 @@ const worker = new Worker<ConversionJobData, { success: boolean; outputUrl?: str
       // ---- Unit conversion ----
       if (type === "unit") {
         await withSupabaseCircuitBreaker(() =>
-          supabase
-            .from("conversion_jobs")
+          (supabase
+            .from("conversion_jobs") as any)
             .update({
               status: "completed",
               output_url: `unit://${sourceFormat}->${targetFormat}`,
@@ -400,6 +401,7 @@ const worker = new Worker<ConversionJobData, { success: boolean; outputUrl?: str
               completed_at: new Date().toISOString(),
             })
             .eq("id", jobId)
+            .select()
         )
         return { success: true, type: "unit" }
       }
@@ -407,8 +409,8 @@ const worker = new Worker<ConversionJobData, { success: boolean; outputUrl?: str
       // ---- Metadata transformation ----
       if (type === "metadata") {
         await withSupabaseCircuitBreaker(() =>
-          supabase
-            .from("conversion_jobs")
+          (supabase
+            .from("conversion_jobs") as any)
             .update({
               status: "completed",
               output_url: `metadata://${sourceFormat}->${targetFormat}`,
@@ -416,6 +418,7 @@ const worker = new Worker<ConversionJobData, { success: boolean; outputUrl?: str
               completed_at: new Date().toISOString(),
             })
             .eq("id", jobId)
+            .select()
         )
         return { success: true, type: "metadata" }
       }
@@ -473,8 +476,8 @@ const worker = new Worker<ConversionJobData, { success: boolean; outputUrl?: str
         if (urlError) throw urlError
 
         await withSupabaseCircuitBreaker(() =>
-          supabase
-            .from("conversion_jobs")
+          (supabase
+            .from("conversion_jobs") as any)
             .update({
               status: "completed",
               output_url: urlData.signedUrl,
@@ -482,19 +485,21 @@ const worker = new Worker<ConversionJobData, { success: boolean; outputUrl?: str
               completed_at: new Date().toISOString(),
             })
             .eq("id", jobId)
+            .select()
         )
 
         return { success: true, outputUrl: urlData.signedUrl }
       } catch (err) {
         await withSupabaseCircuitBreaker(() =>
-          supabase
-            .from("conversion_jobs")
+          (supabase
+            .from("conversion_jobs") as any)
             .update({
               status: "failed",
               error_message: err instanceof Error ? err.message : String(err),
               completed_at: new Date().toISOString(),
             })
             .eq("id", jobId)
+            .select()
         )
         throw err
       } finally {
@@ -505,23 +510,11 @@ const worker = new Worker<ConversionJobData, { success: boolean; outputUrl?: str
         if (resultPath) {
           cleanupPromises.push(fs.unlink(resultPath).catch(err => logger.warn("Output cleanup failed", { path: resultPath, err })))
         }
-        await Promise.allSettled(cleanupPromises)
+await Promise.allSettled(cleanupPromises)
       }
-    } catch (err) {
-      await withSupabaseCircuitBreaker(() =>
-        supabase
-          .from("conversion_jobs")
-          .update({
-            status: "failed",
-            error_message: err instanceof Error ? err.message : String(err),
-            completed_at: new Date().toISOString(),
-          })
-          .eq("id", jobId)
-      )
-      throw err
-    }
-  },
-  {
+      }
+    },
+    {
     connection: redisConnection,
     // Only the leader processes jobs; non-leader workers pause to avoid wasted attempts
     concurrency: parseInt(process.env.WORKER_CONCURRENCY || "1", 10),
@@ -691,12 +684,12 @@ setInterval(() => void checkTmpDiskUsage(), 5 * 60 * 1000) // Check disk usage e
 // Update worker health with disk usage after each tmp check
 const originalCheckTmpDiskUsage = checkTmpDiskUsage
 // Periodic queue depth update for health monitoring
-setInterval(async () => {
-  try {
-    const counts = await queue.getJobCounts()
-    workerHealth.queueDepth = (counts.waiting || 0) + (counts.active || 0) + (counts.delayed || 0)
-  } catch {}
-}, 30 * 1000) // Every 30 seconds
+  setInterval(async () => {
+    try {
+      const counts = await worker.getJobCounts()
+      workerHealth.queueDepth = (counts.waiting || 0) + (counts.active || 0) + (counts.delayed || 0)
+    } catch {}
+  }, 30 * 1000) // Every 30 seconds
 
 // Periodic queue cleanup - clean completed/failed jobs based on TTL
 setInterval(async () => {

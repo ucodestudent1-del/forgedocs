@@ -28,7 +28,8 @@ const accountIdSchema = z
   .string()
   .uuid()
   .optional()
-  .transform((val) => (val === undefined ? null : val))
+  .nullable()
+  .transform((val) => (val === undefined || val === null ? null : val))
 
 export const GET = withErrorBoundary(async (req) => {
   const rateLimitError = await documentRateLimit(req)
