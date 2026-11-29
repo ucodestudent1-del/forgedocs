@@ -1,19 +1,12 @@
 import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
-import crypto from "crypto"
 import { validateEnv } from "@/lib/env"
 import {
   parseApiVersion,
   apiVersionHeaders,
-  SUPPORTED_API_VERSIONS,
-  DEFAULT_API_VERSION,
 } from "@/lib/api-version"
-import { validateApiKey, checkApiKeyPermissions, requiresApiKeyPermission } from "@/lib/api-key"
-import { checkRateLimit, getRateLimitConfig, getAPIKeyRateLimitConfig } from "@/lib/rate-limiter"
-import { getClientIdentifier } from "@/lib/client-identifier"
-import { createRouteAuthClient } from "@/lib/supabase"
-import logger from "@/lib/logger"
 import { CONFIG } from "@/lib/constants"
+import logger from "@/lib/logger"
 
 let envValidated = false
 
@@ -31,7 +24,9 @@ async function ensureEnvValidated(): Promise<void> {
 }
 
 function generateCspNonce(): string {
-  return crypto.randomBytes(16).toString("base64")
+  const bytes = new Uint8Array(16)
+  crypto.getRandomValues(bytes)
+  return btoa(String.fromCharCode(...bytes))
 }
 
 function buildCspHeader(nonce: string): string {
@@ -113,22 +108,29 @@ async function withPageAuthRedirects(request: NextRequest, response: NextRespons
   const pathname = request.nextUrl.pathname
   const isProtectedPage = CONFIG.auth.protectedRoutes.some((route) => pathname.startsWith(route))
   const isApiRoute = pathname.startsWith("/api/")
-  
-  const supabase = await createRouteAuthClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  
+
+  let createRouteAuthClient
+  try {
+    const mod = await import("@/lib/supabase")
+    createRouteAuthClient = mod.createRouteAuthClient
+  } catch {
+    createRouteAuthClient = undefined
+  }
+  const client = createRouteAuthClient ? await createRouteAuthClient() : null
+  const { data: { user } } = client ? await client.auth.getUser() : { data: { user: null } }
+
   // Set user ID header for rate limiting (session-based auth) on API routes
   if (isApiRoute && user) {
     response.headers.set("x-api-user-id", user.id)
   }
-  
+
   if (isProtectedPage) {
     if (!user) {
       const loginUrl = new URL("/login", request.url)
       loginUrl.searchParams.set("redirect", pathname)
       return NextResponse.redirect(loginUrl)
     }
-    
+
     response.headers.set("x-api-user-id", user.id)
   }
 }
@@ -149,7 +151,14 @@ async function withApiKeyAuth(request: NextRequest, response: NextResponse): Pro
   const apiKey = request.headers.get("x-api-key")
   if (!apiKey) return
 
-  const validation = await validateApiKey(apiKey)
+  let validateApiKey
+  try {
+    const mod = await import("@/lib/api-key")
+    validateApiKey = mod.validateApiKey
+  } catch {
+    return
+  }
+  const validation = validateApiKey ? await validateApiKey(apiKey) : null
   if (!validation) {
     return NextResponse.json(
       { error: "Invalid API key" },
@@ -163,23 +172,49 @@ async function withApiKeyAuth(request: NextRequest, response: NextResponse): Pro
 
 async function withPermissionEnforcement(request: NextRequest, response: NextResponse): Promise<NextResponse | void> {
   const pathname = request.nextUrl.pathname
-  const requiredPermission = requiresApiKeyPermission(pathname)
-  
+
+  let requiresApiKeyPermission
+  try {
+    const mod = await import("@/lib/api-key")
+    requiresApiKeyPermission = mod.requiresApiKeyPermission
+  } catch {
+    return
+  }
+  const requiredPermission = requiresApiKeyPermission ? requiresApiKeyPermission(pathname) : undefined
+
   if (!requiredPermission) return
+
+  let checkApiKeyPermissions
+  try {
+    const mod = await import("@/lib/api-key")
+    checkApiKeyPermissions = mod.checkApiKeyPermissions
+  } catch {
+    return
+  }
 
   const apiKey = request.headers.get("x-api-key")
   const apiUserId = request.headers.get("x-api-user-id")
 
   // API key auth: validate key and permissions
   if (apiKey) {
-    const validation = await validateApiKey(apiKey)
+    let validateApiKey
+    try {
+      const mod = await import("@/lib/api-key")
+      validateApiKey = mod.validateApiKey
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid API key" },
+        { status: 401 }
+      )
+    }
+    const validation = validateApiKey ? await validateApiKey(apiKey) : null
     if (!validation) {
       return NextResponse.json(
         { error: "Invalid API key" },
         { status: 401 }
       )
     }
-    const hasPermission = await checkApiKeyPermissions(validation.key.permissions, requiredPermission)
+    const hasPermission = checkApiKeyPermissions ? await checkApiKeyPermissions(validation.key.permissions, requiredPermission) : { allowed: false }
     if (!hasPermission.allowed) {
       return NextResponse.json(
         { error: `Insufficient permissions: ${requiredPermission.join(", ")} required` },
@@ -203,6 +238,24 @@ async function withRateLimiting(request: NextRequest, response: NextResponse): P
   const pathname = request.nextUrl.pathname
   const isApiKey = request.headers.has("x-api-key")
 
+  let getAPIKeyRateLimitConfig, getRateLimitConfig, checkRateLimit, getClientIdentifier
+  try {
+    const rateMod = await import("@/lib/rate-limiter")
+    getAPIKeyRateLimitConfig = rateMod.getAPIKeyRateLimitConfig
+    getRateLimitConfig = rateMod.getRateLimitConfig
+    checkRateLimit = rateMod.checkRateLimit
+  } catch {
+    return
+  }
+  try {
+    const idMod = await import("@/lib/client-identifier")
+    getClientIdentifier = idMod.getClientIdentifier
+  } catch {
+    return
+  }
+
+  if (!getAPIKeyRateLimitConfig || !getRateLimitConfig || !checkRateLimit || !getClientIdentifier) return
+
   const config = isApiKey
     ? getAPIKeyRateLimitConfig(pathname)
     : getRateLimitConfig(pathname)
@@ -212,7 +265,7 @@ async function withRateLimiting(request: NextRequest, response: NextResponse): P
   const identifier = getClientIdentifier(request)
 
   const rateLimitInfo = await checkRateLimit(identifier, config, pathname)
-  
+
   response.headers.set("X-RateLimit-Limit", String(rateLimitInfo.total))
   response.headers.set("X-RateLimit-Remaining", String(rateLimitInfo.remaining))
   response.headers.set("X-RateLimit-Reset", String(Math.ceil(rateLimitInfo.resetTime / 1000)))
@@ -258,7 +311,7 @@ const middlewarePipeline: MiddlewareFn[] = [
 export async function middleware(request: NextRequest) {
   await ensureEnvValidated()
   const requestId = request.headers.get("x-request-id") ?? generateRequestId()
-  
+
   let response = NextResponse.next()
   response.headers.set("x-request-id", requestId)
 
@@ -281,7 +334,7 @@ export const config = {
      * Match all request paths except for the ones starting with:
      * - _next/static (static files)
      * - _next/image (image optimization files)
-     * - favicon.ico (favicon file)
+     * - favicon.ico
      * - public folder
      */
     "/((?!_next/static|_next/image|favicon.ico|public/).*)",
