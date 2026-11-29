@@ -61,6 +61,16 @@ function insertMockFn() {
   return obj
 }
 
+function upsertMockFn() {
+  const select = jest.fn().mockResolvedValue({ data: [{ id: 'wh-1' }], error: null })
+  const obj = {
+    select: jest.fn().mockReturnThis(),
+    upsert: jest.fn().mockImplementation(() => ({ select })),
+    update: jest.fn().mockReturnThis(),
+  }
+  return obj
+}
+
 function makeRequest(body: string, signature: string) {
   return {
     text: async () => body,
@@ -97,17 +107,14 @@ describe('Billing webhook idempotency', () => {
     const handler = jest.fn().mockResolvedValue(undefined)
     ;(WEBHOOK_HANDLERS as any)['checkout.session.completed'] = handler
 
-    const insertMock = insertMockFn()
+    const upsertMock = upsertMockFn()
     mockSupabase.from.mockImplementation((table: string) =>
       table === 'webhook_events'
         ? {
             select: jest.fn().mockReturnThis(),
             eq: jest.fn().mockReturnThis(),
             single: jest.fn().mockResolvedValue({ data: null, error: { code: 'PGRST116' } }),
-            insert: insertMock,
-            upsert: jest.fn().mockReturnValue({
-              select: jest.fn().mockResolvedValue({ data: [{ id: 'wh-1' }], error: null }),
-            }),
+            upsert: upsertMock.upsert,
             update: jest.fn().mockReturnThis(),
           }
         : singleResult(null)
@@ -119,14 +126,14 @@ describe('Billing webhook idempotency', () => {
     expect(res.status).toBe(200)
     expect(data.received).toBe(true)
     expect(handler).toHaveBeenCalled()
-    expect(insertMock.insert).toHaveBeenCalled()
+    expect(upsertMock.upsert).toHaveBeenCalled()
   })
 
   it('returns 500 and does not mark the event processed when the handler fails', async () => {
     const handler = jest.fn().mockRejectedValue(new Error('boom'))
     ;(WEBHOOK_HANDLERS as any)['checkout.session.completed'] = handler
 
-    const insertMock = insertMockFn()
+    const upsertMock = upsertMockFn()
     const updateMock = jest.fn().mockReturnThis()
     mockSupabase.from.mockImplementation((table: string) =>
       table === 'webhook_events'
@@ -134,10 +141,7 @@ describe('Billing webhook idempotency', () => {
             select: jest.fn().mockReturnThis(),
             eq: jest.fn().mockReturnThis(),
             single: jest.fn().mockResolvedValue({ data: null, error: { code: 'PGRST116' } }),
-            insert: insertMock,
-            upsert: jest.fn().mockReturnValue({
-              select: jest.fn().mockResolvedValue({ data: [{ id: 'wh-1' }], error: null }),
-            }),
+            upsert: upsertMock.upsert,
             update: updateMock,
           }
         : singleResult(null)
