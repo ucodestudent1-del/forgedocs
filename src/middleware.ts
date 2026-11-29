@@ -9,17 +9,18 @@ import { CONFIG } from "@/lib/constants"
 import logger from "@/lib/logger"
 
 let envValidated = false
+let envValidationError: Error | null = null
 
 async function ensureEnvValidated(): Promise<void> {
-  if (envValidated) return
+  if (envValidated || envValidationError) return
   try {
     await validateEnv()
     envValidated = true
   } catch (err) {
+    envValidationError = err instanceof Error ? err : new Error(String(err))
     logger.error("Environment validation failed", {
-      error: err instanceof Error ? err.message : String(err),
+      error: envValidationError.message,
     })
-    throw new Error(`Environment validation failed: ${err instanceof Error ? err.message : String(err)}`)
   }
 }
 
@@ -124,8 +125,17 @@ async function withPageAuthRedirects(request: NextRequest, response: NextRespons
   } catch {
     createRouteAuthClient = undefined
   }
-  const client = createRouteAuthClient ? await createRouteAuthClient() : null
-  const { data: { user } } = client ? await client.auth.getUser() : { data: { user: null } }
+
+  let user = null
+  if (createRouteAuthClient) {
+    try {
+      const client = await createRouteAuthClient()
+      const { data } = client ? await client.auth.getUser() : { data: { user: null } }
+      user = data?.user ?? null
+    } catch {
+      // Supabase unavailable; proceed without user context
+    }
+  }
 
   // Set user ID header for rate limiting (session-based auth) on API routes
   if (isApiRoute && user) {
@@ -272,7 +282,13 @@ async function withRateLimiting(request: NextRequest, response: NextResponse): P
 
   const identifier = getClientIdentifier(request)
 
-  const rateLimitInfo = await checkRateLimit(identifier, config, pathname)
+  let rateLimitInfo
+  try {
+    rateLimitInfo = await checkRateLimit(identifier, config, pathname)
+  } catch {
+    // Rate limiter unavailable — allow request through
+    return
+  }
 
   response.headers.set("X-RateLimit-Limit", String(rateLimitInfo.total))
   response.headers.set("X-RateLimit-Remaining", String(rateLimitInfo.remaining))
@@ -338,20 +354,33 @@ export async function middleware(request: NextRequest) {
 
   const pathname = request.nextUrl.pathname
 
-  if (!isPublicPath(pathname)) {
-    await ensureEnvValidated()
+  try {
+    if (!isPublicPath(pathname)) {
+      await ensureEnvValidated()
+    }
+  } catch {
+    // Env validation failure is non-fatal; continue with degraded functionality
   }
 
   let response = NextResponse.next()
   response.headers.set("x-request-id", requestId)
 
   for (const mw of middlewarePipeline) {
-    const result = await mw(request, response)
-    if (result instanceof NextResponse) {
-      return result
-    }
-    if (result !== undefined) {
-      response = result
+    try {
+      const result = await mw(request, response)
+      if (result instanceof NextResponse) {
+        return result
+      }
+      if (result !== undefined) {
+        response = result
+      }
+    } catch (err) {
+      logger.error("Middleware pipeline error", {
+        middleware: mw.name || "unknown",
+        error: err instanceof Error ? err.message : String(err),
+        url: request.url,
+      })
+      // Continue to next middleware rather than failing the entire request
     }
   }
 

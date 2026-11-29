@@ -68,26 +68,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
-    let supabase: ReturnType<typeof getSupabase> | null = null
-
-    try {
-      supabase = getSupabase()
-    } catch {
-      setState("unauthenticated")
-      setSession(null)
-      setUser(null)
-      setLoading(false)
-      return
-    }
-
-    let mounted = true
-    let authListener: ReturnType<typeof supabase.auth.onAuthStateChange> | null = null
+    let authListener: ReturnType<ReturnType<typeof getSupabase>["auth"]["onAuthStateChange"]> | null = null
 
     const initAuth = async () => {
       try {
+        const supabaseClient = getSupabase()
         const {
           data: { session: initialSession },
-        } = await supabase.auth.getSession()
+        } = await supabaseClient.auth.getSession()
 
         if (initialSession) {
           setSession(initialSession)
@@ -98,7 +86,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setState("unauthenticated")
           setUser(null)
         }
-      } catch {
+      } catch (err) {
         setState("unauthenticated")
         setSession(null)
         setUser(null)
@@ -109,29 +97,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }
 
+    let mounted = true
+
     initAuth()
 
-    authListener = supabase.auth.onAuthStateChange(
-      async (event, session) => {
-        if (!mounted) return
+    try {
+      const supabaseClient = getSupabase()
+      authListener = supabaseClient.auth.onAuthStateChange(
+        async (event, session) => {
+          if (!mounted) return
 
-        setSession(session || null)
+          setSession(session || null)
 
-        if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") {
-          if (session?.user) {
+          if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") {
+            if (session?.user) {
+              setState("authenticated")
+              await refreshProfile()
+            }
+          } else if (event === "SIGNED_OUT" || event === "USER_DELETED") {
+            setState("unauthenticated")
+            setUser(null)
+            setSession(null)
+          } else if (event === "PASSWORD_RECOVERY") {
             setState("authenticated")
             await refreshProfile()
           }
-        } else if (event === "SIGNED_OUT" || event === "USER_DELETED") {
-          setState("unauthenticated")
-          setUser(null)
-          setSession(null)
-        } else if (event === "PASSWORD_RECOVERY") {
-          setState("authenticated")
-          await refreshProfile()
-        }
-      },
-    )
+        },
+      )
+    } catch {
+      // Supabase client unavailable; leave unauthenticated
+    }
 
     return () => {
       mounted = false

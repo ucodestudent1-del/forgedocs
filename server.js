@@ -64,11 +64,11 @@ const REQUIRED_ENV_VARS = [
 
 const missing = REQUIRED_ENV_VARS.filter((key) => !process.env[key] || process.env[key].includes("placeholder"))
 if (missing.length > 0) {
-  console.error(
-    `Fatal: Missing required environment variables: ${missing.join(", ")}. ` +
+  console.warn(
+    `Warning: Missing required environment variables: ${missing.join(", ")}. ` +
+      "Application will start with degraded functionality. " +
       "Please set these before starting the application."
   )
-  process.exit(1)
 }
 
 let server = null

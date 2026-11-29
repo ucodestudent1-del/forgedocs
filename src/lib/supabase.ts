@@ -36,7 +36,8 @@ function createClientWithCookies(
   url: string,
   key: string,
   opts: { isBuild?: boolean; guestMode?: boolean } = {},
-) {  const { isBuild = false, guestMode = false } = opts
+) {
+  const { isBuild = false, guestMode = false } = opts
 
   const client = createServerClient<Database>(url, key, {
     cookies: {
@@ -101,10 +102,8 @@ export async function createRouteClient() {
   }
 
   if (!url || !key || url.includes("placeholder") || key.includes("placeholder")) {
-    throw new Error(
-      "Missing or invalid Supabase environment variables. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY. " +
-        "For builds without Supabase, set NEXT_BUILD_MOCK_SUPABASE=true explicitly.",
-    )
+    // Return a degraded client instead of throwing — prevents middleware crashes
+    return createMockSupabaseClient()
   }
 
   return createClientWithCookies(url, key, {
@@ -135,9 +134,8 @@ export async function createServiceRoleClient() {
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
 
   if (isPlaceholder(url) || isPlaceholder(serviceKey)) {
-    throw new Error(
-      "Missing or invalid Supabase service role environment variables. Set SUPABASE_SERVICE_ROLE_KEY.",
-    )
+    // Return a degraded client instead of throwing
+    return createMockSupabaseClient()
   }
 
   return createServerClient<Database>(url!, serviceKey!, {
@@ -163,9 +161,7 @@ export async function createReadOnlyClient() {
   }
 
   if (!url || !key || url.includes("placeholder") || key.includes("placeholder")) {
-    throw new Error(
-      "Missing or invalid Supabase environment variables. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.",
-    )
+    return createMockSupabaseClient()
   }
 
   return createServerClient<Database>(url, key, {

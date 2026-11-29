@@ -29,7 +29,17 @@ export async function validateEnv(): Promise<void> {
   const missing: string[] = []
 
   for (const key of requiredEnvVars) {
-    const value = await getSecret(key)
+    let value: string | undefined
+    try {
+      const secret = await getSecret(key)
+      value = secret || undefined
+    } catch {
+      value = undefined
+    }
+    if (!value) {
+      // Fall back to process.env for local/dev
+      value = process.env[key] || undefined
+    }
     if (!value) {
       missing.push(key)
     }

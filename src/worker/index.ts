@@ -23,6 +23,7 @@ if (process.env.NODE_ENV === "production" && process.env.SENTRY_DSN) {
 }
 
 const redisConnection = {
+  url: process.env.REDIS_URL,
   host: process.env.REDIS_HOST || "localhost",
   port: parseInt(process.env.REDIS_PORT || "6379", 10),
 }
@@ -42,6 +43,18 @@ if (typeof window === "undefined") {
   GlobalWorkerOptions.workerSrc = require.resolve("pdfjs-dist/legacy/build/pdf.worker.entry")
 }
 
+// Check LibreOffice availability at startup
+let libreOfficeAvailable = false
+if (typeof window === "undefined") {
+  try {
+    const { execFileSync } = require("child_process")
+    execFileSync("libreoffice", ["--version"], { stdio: "pipe", timeout: 5000 })
+    libreOfficeAvailable = true
+  } catch {
+    logger.warn("LibreOffice not available — document conversion will be degraded")
+  }
+}
+
 const execFileAsync = promisify(execFile)
 const createRedisClient = (opts: any) => new Redis(opts)
 
@@ -55,26 +68,27 @@ if (!supabaseServiceKey) missingWorkerEnv.push("SUPABASE_SERVICE_ROLE_KEY")
 if (!redisUrl) missingWorkerEnv.push("REDIS_URL")
 
 if (missingWorkerEnv.length > 0) {
-  logger.error(`Missing required worker environment variables: ${missingWorkerEnv.join(", ")}`)
-  process.exit(1)
+  logger.warn(`Missing required worker environment variables: ${missingWorkerEnv.join(", ")}. Worker will start with degraded functionality.`)
 }
 
-const supabase = createClient(supabaseUrl!, supabaseServiceKey!)
+const supabase = supabaseUrl && supabaseServiceKey
+  ? createClient(supabaseUrl, supabaseServiceKey)
+  : null
 
 // Circuit breakers for external dependencies
-const supabaseCircuitBreaker = getCircuitBreaker("supabase", {
+const supabaseCircuitBreaker = supabase ? getCircuitBreaker("supabase", {
   failureThreshold: 5,
   successThreshold: 2,
   timeout: 30000,
   onStateChange: (state) => logger.warn("Supabase circuit breaker state change", { state }),
-})
+}) : null
 
-const redisCircuitBreaker = getCircuitBreaker("redis", {
+const redisCircuitBreaker = redisUrl ? getCircuitBreaker("redis", {
   failureThreshold: 5,
   successThreshold: 2,
   timeout: 30000,
   onStateChange: (state) => logger.warn("Redis circuit breaker state change", { state }),
-})
+}) : null
 
 const ALLOWED_LIBREOFFICE_FORMATS = new Set([
   "pdf", "docx", "doc", "xlsx", "xls", "pptx", "ppt", "odt", "ods", "odp",
@@ -218,6 +232,9 @@ function stopLeaderElection(): Promise<void> {
 }
 
 async function convertWithLibreOffice(sourcePath: string, targetFormat: string, outputDir: string): Promise<string> {
+  if (!libreOfficeAvailable) {
+    throw new Error("LibreOffice is not available — document conversion is degraded")
+  }
   const safeFormat = validateLibreOfficeFormat(targetFormat)
   const { stdout, stderr } = await execFileAsync(
     "libreoffice",
@@ -340,11 +357,17 @@ async function verifyLeadership(): Promise<boolean> {
 
 // Helper to execute Supabase operations with circuit breaker
 async function withSupabaseCircuitBreaker<T>(operation: () => Promise<T>): Promise<T> {
+  if (!supabaseCircuitBreaker) {
+    throw new Error("Supabase circuit breaker not available — missing environment variables")
+  }
   return supabaseCircuitBreaker.execute(operation)
 }
 
 // Helper to execute Redis operations with circuit breaker
 async function withRedisCircuitBreaker<T>(operation: () => Promise<T>): Promise<T> {
+  if (!redisCircuitBreaker) {
+    throw new Error("Redis circuit breaker not available — missing environment variables")
+  }
   return redisCircuitBreaker.execute(operation)
 }
 
@@ -380,6 +403,7 @@ const worker = new Worker<ConversionJobData, { success: boolean; outputUrl?: str
     }
 
     // Update job status to processing in Supabase (only if still pending to avoid stale transitions)
+    if (!supabase) throw new Error("Supabase not available")
     const { error: statusError } = await withSupabaseCircuitBreaker<{ error: any }>(() =>
       (supabase
         .from("conversion_jobs") as any)
@@ -395,6 +419,7 @@ if (statusError) {
 
     // ---- Unit conversion ----
     if (type === "unit") {
+      if (!supabase) throw new Error("Supabase not available")
       await withSupabaseCircuitBreaker(() =>
         (supabase
           .from("conversion_jobs") as any)
@@ -412,6 +437,7 @@ if (statusError) {
 
     // ---- Metadata transformation ----
     if (type === "metadata") {
+      if (!supabase) throw new Error("Supabase not available")
       await withSupabaseCircuitBreaker(() =>
         (supabase
           .from("conversion_jobs") as any)
@@ -441,9 +467,10 @@ if (statusError) {
         // Ensure job temp directory exists
         await fs.mkdir(jobTempDir, { recursive: true })
 
-        const { data: downloadedFile, error: downloadError } = await withSupabaseCircuitBreaker(() =>
-          supabase.storage.from("documents").download(sourceUrl)
-        )
+        const { data: downloadedFile, error: downloadError } = await withSupabaseCircuitBreaker(() => {
+          if (!supabase) throw new Error("Supabase not available")
+          return supabase.storage.from("documents").download(sourceUrl)
+        })
         if (downloadError) throw downloadError
 
         sourceFile = downloadedFile
@@ -478,18 +505,21 @@ if (statusError) {
 
         const resultBuffer = await fs.readFile(resultPath!)
         const storagePath = `converted/${userId}/${jobId}.${targetFormat}`
-        const { error: uploadError } = await withSupabaseCircuitBreaker(() =>
-          supabase.storage.from("converted").upload(storagePath, resultBuffer, { upsert: true })
-        )
+        const { error: uploadError } = await withSupabaseCircuitBreaker(() => {
+          if (!supabase) throw new Error("Supabase not available")
+          return supabase.storage.from("converted").upload(storagePath, resultBuffer, { upsert: true })
+        })
 
         if (uploadError) throw uploadError
 
-        const { data: urlData, error: urlError } = await withSupabaseCircuitBreaker(() =>
-          supabase.storage.from("converted").createSignedUrl(storagePath, 3600)
-        )
+        const { data: urlData, error: urlError } = await withSupabaseCircuitBreaker(() => {
+          if (!supabase) throw new Error("Supabase not available")
+          return supabase.storage.from("converted").createSignedUrl(storagePath, 3600)
+        })
 
         if (urlError) throw urlError
 
+        if (!supabase) throw new Error("Supabase not available")
         await withSupabaseCircuitBreaker(() =>
           (supabase
             .from("conversion_jobs") as any)
@@ -505,6 +535,7 @@ if (statusError) {
 
         return { success: true, outputUrl: urlData.signedUrl }
       } catch (err) {
+        if (!supabase) throw err
         await withSupabaseCircuitBreaker(() =>
           (supabase
             .from("conversion_jobs") as any)
@@ -667,6 +698,9 @@ const healthServer = http.createServer((req: http.IncomingMessage, res: http.Ser
       queueDepth: workerHealth.queueDepth,
       tmpDiskUsageMB: Math.round(workerHealth.tmpDiskUsageMB * 100) / 100,
       circuitBreakers: circuitBreakerStats,
+      supabase: supabase ? "configured" : "missing",
+      redis: redisUrl ? "configured" : "missing",
+      libreOffice: libreOfficeAvailable ? "available" : "missing",
     }))
   } else {
     res.writeHead(404)

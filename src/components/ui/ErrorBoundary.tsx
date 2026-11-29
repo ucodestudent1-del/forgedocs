@@ -50,6 +50,13 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     })
   }
 
+  static getDerivedStateFromProps(props: ErrorBoundaryProps, state: ErrorBoundaryState): Partial<ErrorBoundaryState> | null {
+    if (state.hasError && props.fallback) {
+      return null
+    }
+    return null
+  }
+
   handleRetry = (): void => {
     this.setState({ hasError: false, error: null, errorInfo: null })
   }
