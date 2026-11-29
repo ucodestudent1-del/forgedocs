@@ -68,6 +68,7 @@ export function createMockAuth() {
     deleteUser: async () => ({ error: null }),
     resetPasswordForEmail: async (..._args: any[]) => ({ error: null }),
     verifyOtp: async (..._args: any[]) => ({ data: { user: null as any }, error: null }),
+    onAuthStateChange: (_callback: any) => ({ unsubscribe: () => {} }),
   }
 }
 
