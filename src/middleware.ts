@@ -49,11 +49,11 @@ function buildCspHeader(nonce: string): string {
   ].join("; ")
 }
 
-function buildCspReportOnlyHeader(): string {
+function buildCspReportOnlyHeader(nonce: string): string {
   return [
     "default-src 'self'",
-    "script-src 'self' https:",
-    "style-src 'self' https:",
+    `script-src 'self' 'nonce-${nonce}' https:`,
+    `style-src 'self' 'nonce-${nonce}' https:`,
     "img-src 'self' data: https:",
     "font-src 'self' https:",
     "connect-src 'self' https: wss:",
@@ -82,7 +82,7 @@ async function withCspNonce(request: NextRequest, response: NextResponse): Promi
   const cspNonce = generateCspNonce()
   response.headers.set("x-csp-nonce", cspNonce)
   response.headers.set("Content-Security-Policy", buildCspHeader(cspNonce))
-  response.headers.set("Content-Security-Policy-Report-Only", buildCspReportOnlyHeader())
+  response.headers.set("Content-Security-Policy-Report-Only", buildCspReportOnlyHeader(cspNonce))
   return response
 }
 
