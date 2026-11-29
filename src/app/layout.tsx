@@ -158,7 +158,7 @@ async function JsonLdScript({ nonce }: { nonce?: string }) {
           <script
             key={i}
             type="application/ld+json"
-            nonce={nonce}
+          nonce={nonce || undefined}
             dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
           />
       ))}
