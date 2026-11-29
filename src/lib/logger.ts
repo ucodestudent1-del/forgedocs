@@ -3,7 +3,11 @@ import winston from "winston"
 const logDir = process.env.LOG_DIR || "logs"
 
 // True in full Node.js (server/pages/api routes). False in Next.js Edge Runtime (middleware).
-const isNodeRuntime = typeof process !== "undefined" && typeof process.nextTick === "function" && process.env.NEXT_RUNTIME !== "edge"
+const isNodeRuntime =
+  typeof window === "undefined" &&
+  typeof process !== "undefined" &&
+  typeof process.nextTick === "function" &&
+  process.env.NEXT_RUNTIME !== "edge"
 
 const logFormat = winston.format.combine(
   winston.format.timestamp({ format: "YYYY-MM-DD HH:mm:ss" }),

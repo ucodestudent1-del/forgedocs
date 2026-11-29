@@ -81,6 +81,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     let mounted = true
+    let authListener: ReturnType<typeof supabase.auth.onAuthStateChange> | null = null
 
     const initAuth = async () => {
       try {
@@ -110,7 +111,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     initAuth()
 
-    const authListener = supabase.auth.onAuthStateChange(
+    authListener = supabase.auth.onAuthStateChange(
       async (event, session) => {
         if (!mounted) return
 
@@ -134,7 +135,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     return () => {
       mounted = false
-      authListener.subscription.unsubscribe()
+      authListener?.subscription.unsubscribe()
     }
   }, [refreshProfile])
 

@@ -192,6 +192,7 @@ export default async function RootLayout({
         {/* Service worker registration */}
         <script
           id="sw-register"
+          nonce={nonce}
           dangerouslySetInnerHTML={{
             __html: `
               if ('serviceWorker' in navigator) {
