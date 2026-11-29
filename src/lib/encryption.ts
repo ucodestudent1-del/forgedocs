@@ -4,11 +4,10 @@ export const ENCRYPTION_ALGORITHM = "aes-256-gcm"
 export const IV_LENGTH = 16
 export const KEY_VERSION = 1
 
-function getDocumentEncryptionKey(): Buffer {
-  const raw = process.env.DOCUMENT_ENCRYPTION_KEY
-  if (!raw) {
-    throw new Error("DOCUMENT_ENCRYPTION_KEY is not configured")
-  }
+function getDocumentEncryptionKey(version: number): Buffer | null {
+  const envVar = version === 1 ? "DOCUMENT_ENCRYPTION_KEY" : `DOCUMENT_ENCRYPTION_KEY_V${version}`
+  const raw = process.env[envVar]
+  if (!raw) return null
   return createHash("sha256").update(raw).digest()
 }
 
@@ -17,7 +16,10 @@ function getDocumentEncryptionKey(): Buffer {
  * Returns `v<version>:iv:authTag:ciphertext` (all hex).
  */
 export function encryptDocument(plaintext: string): string {
-  const key = getDocumentEncryptionKey()
+  const key = getDocumentEncryptionKey(KEY_VERSION)
+  if (!key) {
+    throw new Error("DOCUMENT_ENCRYPTION_KEY is not configured")
+  }
   const iv = randomBytes(IV_LENGTH)
   const cipher = createCipheriv(ENCRYPTION_ALGORITHM, key, iv)
   cipher.setAAD(Buffer.from(`forgedocs-doc-v${KEY_VERSION}`, "utf8"))
@@ -28,6 +30,7 @@ export function encryptDocument(plaintext: string): string {
 
 /**
  * Decrypt a value stored as `v<version>:iv:authTag:ciphertext` (hex).
+ * Tries all configured key versions to support key rotation.
  */
 export function decryptDocument(encrypted: string): string {
   const parts = encrypted.split(":")
@@ -42,17 +45,29 @@ export function decryptDocument(encrypted: string): string {
   if (isNaN(version)) {
     throw new Error("Invalid encrypted document format")
   }
-  // Only support the current key version; reject ciphertexts encrypted with
-  // a different version to prevent ciphertext confusion attacks.
-  if (version !== KEY_VERSION) {
-    throw new Error("Unsupported encryption key version")
+  const key = getDocumentEncryptionKey(version)
+  if (!key) {
+    throw new Error("Encryption key version not configured")
   }
-  const key = getDocumentEncryptionKey()
   const decipher = createDecipheriv(ENCRYPTION_ALGORITHM, key, Buffer.from(ivHex, "hex"))
   decipher.setAuthTag(Buffer.from(tagHex, "hex"))
-  decipher.setAAD(Buffer.from(`forgedocs-doc-v${KEY_VERSION}`, "utf8"))
+  decipher.setAAD(Buffer.from(`forgedocs-doc-v${version}`, "utf8"))
   const decrypted = Buffer.concat([decipher.update(Buffer.from(dataHex, "hex")), decipher.final()])
   return decrypted.toString("utf8")
+}
+
+/**
+ * Re-encrypt a document using the current key version. Use during key rotation
+ * to migrate existing ciphertexts to a new key.
+ */
+export function reEncryptDocument(encrypted: string): string | null {
+  let plaintext: string
+  try {
+    plaintext = decryptDocument(encrypted)
+  } catch {
+    return null
+  }
+  return encryptDocument(plaintext)
 }
 
 /**

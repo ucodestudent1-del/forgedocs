@@ -32,10 +32,15 @@ import {
   Shield,
   Users,
   Archive,
+  Building2,
+  Plus,
 } from "lucide-react"
 import { useToast } from "@/components/ui/use-toast"
 import { cn } from "@/lib/utils"
 import { Input } from "@/components/ui/input"
+import { apiFetch } from "@/lib/api-client"
+import { Button } from "@/components/ui/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 
 interface NavItem {
   href: string
@@ -67,6 +72,9 @@ export function Sidebar({
   const [expandedSections, setExpandedSections] = useState<string[]>([])
   const [isClient, setIsClient] = useState(false)
   const [navSearch, setNavSearch] = useState("")
+  const [workspaces, setWorkspaces] = useState<{ id: string; name: string }[]>([])
+  const [activeWorkspace, setActiveWorkspace] = useState<{ id: string; name: string } | null>(null)
+  const [workspacesLoading, setWorkspacesLoading] = useState(true)
   const { toast } = useToast()
 
   const NAV_SECTIONS: NavSection[] = [
@@ -121,6 +129,29 @@ export function Sidebar({
   }, [])
 
   useEffect(() => {
+    let cancelled = false
+    async function loadWorkspaces() {
+      try {
+        const res = await apiFetch("/api/accounts")
+        if (res.ok && !cancelled) {
+          const data = await res.json()
+          const accounts = (data.accounts || []).map((a: { id: string; name: string }) => ({ id: a.id, name: a.name }))
+          setWorkspaces(accounts)
+          if (accounts.length > 0 && !activeWorkspace) {
+            setActiveWorkspace(accounts[0])
+          }
+        }
+      } catch {
+        // Workspace load failure is non-fatal
+      } finally {
+        if (!cancelled) setWorkspacesLoading(false)
+      }
+    }
+    loadWorkspaces()
+    return () => { cancelled = true }
+  }, [])
+
+  useEffect(() => {
     if (pathname) onClose()
   }, [pathname, onClose])
 
@@ -159,6 +190,45 @@ export function Sidebar({
             <span className="font-bold text-lg tracking-tight text-primary">
               ForgeDocs
             </span>
+          </div>
+          <div className="flex items-center gap-1">
+            {workspacesLoading ? (
+              <div className="h-8 w-8 rounded-full bg-muted animate-pulse" />
+            ) : (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm" className="h-8 w-8 gap-1 p-0">
+                    <Building2 className="h-4 w-4" />
+                    <span className="hidden sm:inline text-xs font-medium truncate max-w-[80px]">
+                      {activeWorkspace?.name ?? "Workspace"}
+                    </span>
+                    <ChevronDown className="h-3 w-3" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                  <DropdownMenuItem className="text-xs">
+                    {workspaces.length === 0 ? "No workspaces" : workspaces.length + " workspace" + (workspaces.length !== 1 ? "s" : "")}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  {workspaces.map((ws) => (
+                    <DropdownMenuItem
+                      key={ws.id}
+                      onClick={() => setActiveWorkspace(ws)}
+                      className={`flex items-center gap-2 text-xs ${activeWorkspace?.id === ws.id ? "bg-primary/10 text-primary" : ""}`}
+                    >
+                      <Building2 className="h-3 w-3" />
+                      {ws.name}
+                    </DropdownMenuItem>
+                  ))}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => {
+                    // Create new workspace
+                  }} className="text-xs">
+                    <Plus className="h-3 w-3 mr-1" /> New workspace
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
           </div>
           {isMobile ? (
             <button

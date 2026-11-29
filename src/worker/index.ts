@@ -78,7 +78,7 @@ const redisCircuitBreaker = getCircuitBreaker("redis", {
 
 const ALLOWED_LIBREOFFICE_FORMATS = new Set([
   "pdf", "docx", "doc", "xlsx", "xls", "pptx", "ppt", "odt", "ods", "odp",
-  "rtf", "txt", "html", "md", "epub",
+  "rtf", "txt", "html", "md", "epub", "mobi", "azw3", "numbers", "key",
 ])
 
 // Maximum size for a single conversion source file to prevent memory/disk exhaustion
@@ -302,6 +302,10 @@ function extToLibreOfficeFormat(ext: string): string {
     html: "pdf",
     md: "pdf",
     epub: "pdf",
+    mobi: "pdf",
+    azw3: "pdf",
+    numbers: "pdf",
+    key: "pdf",
   }
   return map[ext] || ext
 }

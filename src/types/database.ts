@@ -636,6 +636,61 @@ export type Database = {
           created_at?: string
         }
       }
+      document_comments: {
+        Row: {
+          id: string
+          document_id: string
+          author_id: string
+          content: string
+          position: Json
+          parent_id: string | null
+          resolved: boolean
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          document_id: string
+          author_id: string
+          content: string
+          position?: Json
+          parent_id?: string | null
+          resolved?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          document_id?: string
+          author_id?: string
+          content?: string
+          position?: Json
+          parent_id?: string | null
+          resolved?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+      }
+      comment_mentions: {
+        Row: {
+          id: string
+          comment_id: string
+          mentioned_user_id: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          comment_id: string
+          mentioned_user_id: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          comment_id?: string
+          mentioned_user_id?: string
+          created_at?: string
+        }
+      }
       conversion_jobs: {
         Row: {
           id: string

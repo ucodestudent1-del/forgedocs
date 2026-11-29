@@ -61,11 +61,14 @@ const BUILTIN_FORMATS: Record<string, ConversionFormat> = {
   md: { id: "md", name: "Markdown", mimeType: "text/markdown", extension: ".md", category: "text" },
   html: { id: "html", name: "HTML Document", mimeType: "text/html", extension: ".html", category: "document" },
   epub: { id: "epub", name: "Electronic Publication", mimeType: "application/epub+zip", extension: ".epub", category: "document" },
+  mobi: { id: "mobi", name: "Mobipocket E-book", mimeType: "application/x-mobipocket-ebook", extension: ".mobi", category: "document" },
+  azw3: { id: "azw3", name: "Kindle E-book (AZW3)", mimeType: "application/vnd.amazon.ebook", extension: ".azw3", category: "document" },
 
   // Spreadsheets
   xlsx: { id: "xlsx", name: "Excel Workbook", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", extension: ".xlsx", category: "spreadsheet" },
   xls: { id: "xls", name: "Excel 97-2003 Workbook", mimeType: "application/vnd.ms-excel", extension: ".xls", category: "spreadsheet" },
   csv: { id: "csv", name: "Comma Separated Values", mimeType: "text/csv", extension: ".csv", category: "spreadsheet" },
+  numbers: { id: "numbers", name: "Apple Numbers", mimeType: "application/vnd.apple.numbers", extension: ".numbers", category: "spreadsheet" },
   ods: { id: "ods", name: "OpenDocument Spreadsheet", mimeType: "application/vnd.oasis.opendocument.spreadsheet", extension: ".ods", category: "spreadsheet" },
   tsv: { id: "tsv", name: "Tab Separated Values", mimeType: "text/tab-separated-values", extension: ".tsv", category: "spreadsheet" },
 
@@ -73,6 +76,7 @@ const BUILTIN_FORMATS: Record<string, ConversionFormat> = {
   pptx: { id: "pptx", name: "PowerPoint Presentation", mimeType: "application/vnd.openxmlformats-officedocument.presentationml.presentation", extension: ".pptx", category: "presentation" },
   ppt: { id: "ppt", name: "PowerPoint 97-2003 Presentation", mimeType: "application/vnd.ms-powerpoint", extension: ".ppt", category: "presentation" },
   odp: { id: "odp", name: "OpenDocument Presentation", mimeType: "application/vnd.oasis.opendocument.presentation", extension: ".odp", category: "presentation" },
+  key: { id: "key", name: "Apple Keynote", mimeType: "application/vnd.apple.keynote", extension: ".key", category: "presentation" },
 
   // Images
   jpg: { id: "jpg", name: "JPEG Image", mimeType: "image/jpeg", extension: ".jpg", category: "image" },
@@ -83,6 +87,8 @@ const BUILTIN_FORMATS: Record<string, ConversionFormat> = {
   tiff: { id: "tiff", name: "TIFF Image", mimeType: "image/tiff", extension: ".tiff", category: "image" },
   webp: { id: "webp", name: "WebP Image", mimeType: "image/webp", extension: ".webp", category: "image" },
   svg: { id: "svg", name: "SVG Image", mimeType: "image/svg+xml", extension: ".svg", category: "image" },
+  avif: { id: "avif", name: "AV1 Image", mimeType: "image/avif", extension: ".avif", category: "image" },
+  heic: { id: "heic", name: "HEIC Image", mimeType: "image/heic", extension: ".heic", category: "image" },
 
   // Unit conversion pseudo-formats (category: unit)
   length: { id: "length", name: "Length", mimeType: "application/x-unit-length", extension: "", category: "unit" },
@@ -183,6 +189,28 @@ const BUILTIN_PAIRS: ConversionPair[] = [
   // EPub
   { source: "epub", target: "pdf", supported: true },
   { source: "epub", target: "txt", supported: true },
+  // Ebook
+  { source: "mobi", target: "pdf", supported: true, mayLoseData: true },
+  { source: "mobi", target: "epub", supported: true, mayLoseData: true },
+  { source: "azw3", target: "pdf", supported: true, mayLoseData: true },
+  { source: "azw3", target: "epub", supported: true, mayLoseData: true },
+  { source: "epub", target: "mobi", supported: true, mayLoseData: true },
+  { source: "epub", target: "azw3", supported: true, mayLoseData: true },
+  // Apple formats
+  { source: "numbers", target: "xlsx", supported: true, mayLoseData: true },
+  { source: "numbers", target: "pdf", supported: true, mayLoseData: true },
+  { source: "key", target: "pptx", supported: true, mayLoseData: true },
+  { source: "key", target: "pdf", supported: true, mayLoseData: true },
+  // Avif/Heic images
+  { source: "avif", target: "jpg", supported: true },
+  { source: "avif", target: "png", supported: true },
+  { source: "avif", target: "webp", supported: true },
+  { source: "heic", target: "jpg", supported: true },
+  { source: "heic", target: "png", supported: true },
+  { source: "heic", target: "webp", supported: true },
+  { source: "webp", target: "avif", supported: true },
+  { source: "png", target: "avif", supported: true },
+  { source: "jpg", target: "heic", supported: true },
 ]
 
 // Register all built-in pairs

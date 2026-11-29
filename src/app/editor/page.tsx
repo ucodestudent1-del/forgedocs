@@ -1,12 +1,15 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import dynamic from "next/dynamic"
 import { Button } from "@/components/ui/button"
-import { FileText, Plus, Loader2 } from "lucide-react"
+import { FileText, Plus, Loader2, MessageCircle, Link2 } from "lucide-react"
 import { useToast } from "@/components/ui/use-toast"
 import { ScrollIndicator } from "@/components/ui/scroll-indicator"
 import { createBrowserSupabaseClient } from "@/lib/supabase-browser"
+import { YjsProvider } from "@/components/collaboration/YjsProvider"
+import { CommentThread } from "@/components/documents/CommentThread"
+import { ShareDialog } from "@/components/documents/ShareDialog"
 
 const RichEditor = dynamic(() => import("@/components/editor/RichEditor").then((mod) => mod.RichEditor), {
   loading: () => (
@@ -19,11 +22,16 @@ const RichEditor = dynamic(() => import("@/components/editor/RichEditor").then((
 
 export default function EditorPage() {
   const [documentId, setDocumentId] = useState<string | null>(null)
-  const [initialContent, setInitialContent] = useState<string>("");
+  const [content, setContent] = useState<string>("");
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [userName, setUserName] = useState<string | null>(null)
   const [userAvatarUrl, setUserAvatarUrl] = useState<string | null>(null)
+  const [collabUsers, setCollabUsers] = useState<any[]>([])
+  const [yjsConnected, setYjsConnected] = useState(false)
+  const [commentsOpen, setCommentsOpen] = useState(false)
+  const [shareOpen, setShareOpen] = useState(false)
+  const isMounted = useRef(false)
   const { toast } = useToast()
   const supabase = createBrowserSupabaseClient()
 
@@ -57,10 +65,13 @@ export default function EditorPage() {
       const res = await fetch(`/api/documents/${id}`)
       const data = await res.json()
       if (data.document) {
-        setInitialContent(data.document.content || "")
+        const docContent = data.document.content || ""
         // If content is JSON (Lexical format), convert to HTML
-        if (typeof data.document.content === "object") {
-          setInitialContent(convertLexicalToHtml(data.document.content))
+        const html = typeof docContent === "object" ? convertLexicalToHtml(docContent) : docContent
+        setContent(html)
+        // Seed Y.js with the current content on mount (non-Y.js path fallback)
+        if (!isMounted.current) {
+          isMounted.current = true
         }
       }
     } catch (e) {
@@ -98,7 +109,7 @@ export default function EditorPage() {
         variant: "destructive",
         action: {
           label: "Retry",
-          onClick: () => handleSave(initialContent),
+          onClick: () => handleSave(content),
         },
       })
     } finally {
@@ -192,17 +203,53 @@ export default function EditorPage() {
 
   return (
     <div className="flex dv-screen bg-background">
+      <button
+        onClick={() => setCommentsOpen((prev) => !prev)}
+        className={`fixed right-4 top-4 z-40 px-3 py-1.5 rounded-full border border-input bg-background text-xs font-medium shadow-md transition-transform ${
+          commentsOpen ? "-translate-x-[340px]" : ""
+        }`}
+        aria-label={commentsOpen ? "Hide comments" : "Show comments"}
+      >
+        <MessageCircle className="h-4 w-4 mr-1" />
+        {commentsOpen ? "Hide Comments" : "Show Comments"}
+      </button>
+      <button
+        onClick={() => setShareOpen(true)}
+        className="fixed right-4 top-14 z-40 px-3 py-1.5 rounded-full border border-input bg-background text-xs font-medium shadow-md"
+        aria-label="Share document"
+      >
+        <Link2 className="h-4 w-4 mr-1" />
+        Share
+      </button>
+      {shareOpen && <ShareDialog documentId={documentId!} onClose={() => setShareOpen(false)} />}
+      <aside
+        className={`fixed right-0 top-0 bottom-0 z-50 w-[360px] border-l border-input bg-background shadow-xl flex flex-col transform transition-transform duration-300 ${
+          commentsOpen ? "translate-x-0" : "translate-x-full"
+        }`}
+      >
+        <CommentThread documentId={documentId!} />
+      </aside>
       <div className="flex-1 overflow-auto relative">
         <ScrollIndicator position="right" className="opacity-50" />
         {documentId ? (
-          <RichEditor
-            documentId={documentId}
-            initialContent={initialContent}
-            userName={userName}
-            userAvatarUrl={userAvatarUrl}
-            onSave={handleSave}
-            onExport={handleExport}
-          />
+          <>
+            <YjsProvider
+              documentId={documentId}
+              userName={userName ?? "Anonymous"}
+              userColor="#3b82f6"
+              value={content}
+              onUpdate={(next) => setContent(next)}
+              onAwarenessUpdate={(users) => setCollabUsers(users)}
+            />
+            <RichEditor
+              documentId={documentId}
+              initialContent={content}
+              userName={userName}
+              userAvatarUrl={userAvatarUrl}
+              onSave={handleSave}
+              onExport={handleExport}
+            />
+          </>
         ) : (
           <div className="flex flex-col items-center justify-center dv-screen text-muted-foreground">
             <FileText className="h-16 w-16 mb-4 opacity-50" />

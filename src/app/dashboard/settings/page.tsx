@@ -11,6 +11,7 @@ import { useToast } from "@/components/ui/use-toast"
 import { updateProfile, updateProfileLanguage, updateNotificationPreferences } from "@/app/actions/settings"
 import { createBrowserSupabaseClient } from "@/lib/supabase-browser"
 import { apiFetch } from "@/lib/api-client"
+import { formatBytes } from "@/lib/utils"
 import {
   User,
   Mail,
@@ -65,6 +66,13 @@ export default function SettingsPage() {
 
   // Security state
   const [mfaEnabled, setMfaEnabled] = useState(false)
+  const [encryptionStatus, setEncryptionStatus] = useState<{
+    encryptionConfigured: boolean
+    totalDocuments: number
+    encryptedDocuments: number
+    pendingEncryption: number
+  } | null>(null)
+  const [encryptionLoading, setEncryptionLoading] = useState(true)
   const [sessions, setSessions] = useState<{ id: string; device: string; location: string; current: boolean; lastActive: string }[]>([])
   const [sessionsLoading, setSessionsLoading] = useState(true)
   const [passwordForm, setPasswordForm] = useState({
@@ -103,6 +111,8 @@ export default function SettingsPage() {
   // Appearance state
   const [theme, setTheme] = useState<"light" | "dark" | "system">("system")
   const [density, setDensity] = useState<"comfortable" | "compact">("comfortable")
+  const [storage, setStorage] = useState<{ current: number; limit: number; tier: string } | null>(null)
+  const [storageLoading, setStorageLoading] = useState(true)
 
   useEffect(() => {
     let cancelled = false
@@ -132,19 +142,34 @@ export default function SettingsPage() {
         if (!cancelled) setProfileLoading(false)
       }
 
-      // Load active sessions
+      // Load storage usage
       try {
-        const res = await apiFetch("/api/auth/sessions")
+        const res = await apiFetch("/api/usage")
         if (res.ok) {
           const data = await res.json()
-          if (data.sessions && !cancelled) {
-            setSessions(data.sessions)
+          if (!cancelled) {
+            setStorage({
+              current: data.usage.storage.current,
+              limit: data.usage.storage.limit,
+              tier: data.usage.tier?.documents_per_month !== undefined ? (data.usage.tier.storage_gb || 0).toString() : "free",
+            })
           }
         }
       } catch {
-        // Sessions load failure is non-fatal.
+        // Storage usage load failure is non-fatal.
       } finally {
-        if (!cancelled) setSessionsLoading(false)
+        if (!cancelled) setStorageLoading(false)
+      }
+      try {
+        const res = await apiFetch("/api/settings/encryption-status")
+        if (res.ok) {
+          const data = await res.json()
+          if (!cancelled) setEncryptionStatus(data)
+        }
+      } catch {
+        // Encryption status load failure is non-fatal.
+      } finally {
+        if (!cancelled) setEncryptionLoading(false)
       }
     })()
     return () => { cancelled = true }
@@ -558,6 +583,65 @@ export default function SettingsPage() {
             </CardContent>
           </Card>
 
+          {/* Encryption at Rest */}
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center">
+                  <Lock className="h-5 w-5 text-primary" />
+                </div>
+                <div>
+                  <CardTitle className="text-lg">Encryption at Rest</CardTitle>
+                  <CardDescription>Documents are encrypted before being stored</CardDescription>
+                </div>
+              </div>
+              <Badge variant={encryptionStatus?.encryptionConfigured ? "default" : "secondary"}>
+                {encryptionStatus?.encryptionConfigured ? "Enabled" : "Disabled"}
+              </Badge>
+            </CardHeader>
+            <CardContent className="pt-0 space-y-4">
+              {encryptionLoading ? (
+                <div className="p-4 text-muted-foreground text-sm">Loading...</div>
+              ) : encryptionStatus?.encryptionConfigured ? (
+                <div className="space-y-3">
+                  <div className="flex items-start gap-3 p-4 bg-green-50 border border-green-200 rounded-lg">
+                    <CheckCircle className="h-5 w-5 text-green-600 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-medium text-green-800">Encryption at rest is enabled</p>
+                      <p className="text-sm text-green-700 mt-1">
+                        Documents are encrypted with AES-256-GCM before being stored. {encryptionStatus.pendingEncryption > 0
+                          ? `${encryptionStatus.pendingEncryption} document(s) still pending encryption.`
+                          : "All documents are encrypted."}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4 p-4 bg-muted/50 rounded-lg border">
+                    <div>
+                      <p className="text-xs text-muted-foreground uppercase font-semibold">Total Documents</p>
+                      <p className="font-medium">{encryptionStatus.totalDocuments}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground uppercase font-semibold">Encrypted</p>
+                      <p className="font-medium">{encryptionStatus.encryptedDocuments}</p>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="flex items-start gap-3 p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
+                    <AlertTriangle className="h-5 w-5 text-yellow-600 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-medium text-yellow-800">Encryption at rest is not enabled</p>
+                      <p className="text-sm text-yellow-700 mt-1">
+                        Set the `DOCUMENT_ENCRYPTION_KEY` environment variable to encrypt documents at rest.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
           {/* Active Sessions */}
           <Card>
             <CardHeader className="flex flex-row items-center justify-between">
@@ -763,6 +847,61 @@ export default function SettingsPage() {
       {/* Data & Privacy Tab */}
       {activeTab === "data" && (
         <div className="space-y-6">
+          {/* Storage Usage */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Download className="h-5 w-5" />
+                Storage Usage
+              </CardTitle>
+              <CardDescription>Track your document storage against your plan limit</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {storageLoading ? (
+                <div className="p-4 text-muted-foreground text-sm">Loading...</div>
+              ) : storage ? (
+                <>
+                  <div className="flex items-center justify-between mb-2">
+                    <div>
+                      <p className="font-medium">Storage Used</p>
+                      <p className="text-sm text-muted-foreground">{formatBytes(storage.current)} of {formatBytes(storage.limit)}</p>
+                    </div>
+                    <Badge variant={storage.current / storage.limit > 0.9 ? "destructive" : "secondary"}>
+                      {Math.round((storage.current / storage.limit) * 100)}% used
+                    </Badge>
+                  </div>
+                  <div className="w-full bg-muted rounded-full h-2">
+                    <div
+                      className={`h-2 rounded-full transition-all duration-500 ${
+                        storage.current / storage.limit > 0.9
+                          ? "bg-destructive"
+                          : storage.current / storage.limit > 0.7
+                          ? "bg-warning"
+                          : "bg-primary"
+                      }`}
+                      style={{ width: `${Math.min(100, (storage.current / storage.limit) * 100)}%` }}
+                    />
+                  </div>
+                  {storage.current / storage.limit > 0.9 && (
+                    <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20">
+                      <div className="flex items-start gap-2">
+                        <AlertTriangle className="h-4 w-4 text-destructive flex-shrink-0 mt-0.5" />
+                        <div>
+                          <p className="font-medium text-destructive">Approaching storage limit</p>
+                          <p className="text-sm text-destructive/80 mt-1">
+                            You've used over 90% of your storage. Upgrade your plan to continue uploading documents.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="p-4 text-muted-foreground text-sm">No storage data available</div>
+              )}
+            </CardContent>
+          </Card>
+
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">

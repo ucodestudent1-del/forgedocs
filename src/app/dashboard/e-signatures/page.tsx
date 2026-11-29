@@ -40,6 +40,7 @@ export default function ESignaturesPage() {
   const [activeTab, setActiveTab] = useState<"dashboard" | "create" | "manage">("dashboard")
   const [signingRequests, setSigningRequests] = useState<any[]>([])
   const [loading, setLoading] = useState(false)
+  const [actionLoading, setActionLoading] = useState<string | null>(null)
   const { toast } = useToast()
 
   // ---- Dashboard tab: fetch real signature requests ----
@@ -54,6 +55,49 @@ export default function ESignaturesPage() {
       toast({ title: "Failed to load signature requests", variant: "destructive" })
     } finally {
       setLoading(false)
+    }
+  }
+
+  async function handleCancel(id: string) {
+    if (!confirm("Cancel this signature request? This cannot be undone.")) return
+    setActionLoading(id)
+    try {
+      const res = await apiFetch(`/api/e-signatures/${id}/cancel`, { method: "POST" })
+      if (!res.ok) throw new Error("Failed to cancel")
+      setSigningRequests((prev) => prev.map((r) => (r.id === id ? { ...r, status: "cancelled" } : r)))
+      toast({ title: "Signature request cancelled", variant: "success" })
+    } catch {
+      toast({ title: "Failed to cancel", variant: "destructive" })
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
+  async function handleRemind(id: string) {
+    setActionLoading(id)
+    try {
+      const res = await apiFetch(`/api/e-signatures/${id}/remind`, { method: "POST" })
+      if (!res.ok) throw new Error("Failed to remind")
+      toast({ title: "Reminder sent", variant: "success" })
+    } catch {
+      toast({ title: "Failed to send reminder", variant: "destructive" })
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
+  async function handleDownload(id: string, name: string) {
+    setActionLoading(id)
+    try {
+      const res = await apiFetch(`/api/e-signatures/${id}/download`)
+      if (!res.ok) throw new Error("Failed to get download URL")
+      const data = await res.json()
+      window.location.href = data.downloadUrl
+      toast({ title: `Downloading ${name}`, variant: "success" })
+    } catch {
+      toast({ title: "Failed to download", variant: "destructive" })
+    } finally {
+      setActionLoading(null)
     }
   }
 
@@ -374,9 +418,19 @@ export default function ESignaturesPage() {
                     {new Date(request.created_at).toLocaleDateString()}
                   </div>
                   <div className="col-span-2 flex items-center gap-2">
-                    <Button variant="ghost" size="icon" aria-label="View document"><Eye className="h-4 w-4" /></Button>
-                    <Button variant="ghost" size="icon" aria-label="Download document"><Download className="h-4 w-4" /></Button>
-                    {request.status === "pending" && <Button variant="ghost" size="icon" className="text-destructive" aria-label="Cancel signature request"><XCircle className="h-4 w-4" /></Button>}
+                    <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); handleDownload(request.id, request.document_name) }} aria-label="Download document" disabled={actionLoading === request.id}>
+                      <Download className="h-4 w-4" />
+                    </Button>
+                    {request.status === "pending" && (
+                      <>
+                        <Button variant="ghost" size="icon" onClick={(e) => { e.stopPropagation(); handleRemind(request.id) }} aria-label="Remind signers" disabled={actionLoading === request.id}>
+                          <Clock className="h-4 w-4" />
+                        </Button>
+                        <Button variant="ghost" size="icon" className="text-destructive" onClick={(e) => { e.stopPropagation(); handleCancel(request.id) }} aria-label="Cancel signature request" disabled={actionLoading === request.id}>
+                          <XCircle className="h-4 w-4" />
+                        </Button>
+                      </>
+                    )}
                   </div>
                 </div>
               ))}

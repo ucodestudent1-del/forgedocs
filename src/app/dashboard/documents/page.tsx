@@ -21,6 +21,7 @@ export default function DocumentsPage() {
   const [bulkActionLoading, setBulkActionLoading] = useState<string | null>(null)
   const [viewMode, setViewMode] = useState<"list" | "grid">("list")
   const [showArchived, setShowArchived] = useState(false)
+  const [accountId, setAccountId] = useState<string | null>(null)
   const { toast } = useToast()
 
   async function fetchDocuments() {
@@ -30,6 +31,7 @@ export default function DocumentsPage() {
         limit: "50",
         archived: showArchived ? "true" : "false",
       })
+      if (accountId) params.set("account_id", accountId)
       const res = await apiFetch(`/api/documents?${params}`)
       const data = await res.json()
       setDocuments(data.documents || [])

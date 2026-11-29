@@ -1,6 +1,8 @@
 const { createServer } = require("http")
 const { parse } = require("url")
 const next = require("next")
+const WebSocket = require("ws")
+const { WebSocketServer } = require("y-websocket")
 
 const dev = process.env.NODE_ENV !== "production"
 const app = next({ dev })
@@ -51,7 +53,23 @@ app.prepare().then(() => {
 
     const parsedUrl = parse(req.url, true)
     handle(req, res, parsedUrl)
-  }).listen(3000, (err) => {
+  })
+
+// WebSocket server for real-time document collaboration (Y.js).
+// Mounted on the same HTTP server as Next.js so clients can connect to
+// wss://<host>/api/collab/:docId and sync document state via Y.js awareness.
+const wss = new WebSocketServer({ noServer: true })
+
+server.on("upgrade", (request, socket, head) => {
+  const pathname = parse(request.url).pathname
+  if (pathname.startsWith("/api/collab/")) {
+    wss.handleUpgrade(request, socket, head)
+  } else {
+    socket.destroy()
+  }
+})
+
+server.listen(3000, (err) => {
     if (err) throw err
     console.log("> Ready on http://localhost:3000 (Railway HTTPS proxy)")
   })

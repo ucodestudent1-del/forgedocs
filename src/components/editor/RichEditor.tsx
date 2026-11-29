@@ -9,6 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Separator } from "@/components/ui/separator"
 import { useToast } from "@/components/ui/use-toast"
 import { CollaborativePresence } from "@/components/collaboration/CollaborativePresence"
+import { VersionHistoryModal } from "@/components/documents/VersionHistoryModal"
 import {
   FileText,
   Save,
@@ -51,6 +52,7 @@ import {
   Subscript,
   Minus,
   Users,
+  Clock,
 } from "lucide-react"
 
 interface EditorProps {
@@ -166,6 +168,7 @@ export function RichEditor({
   const [showImageDialog, setShowImageDialog] = useState(false)
   const [imageUrl, setImageUrl] = useState("")
   const [imageAlt, setImageAlt] = useState("")
+  const [showVersionHistory, setShowVersionHistory] = useState(false)
   const [activeFormats, setActiveFormats] = useState<Record<string, boolean>>({})
   const editorRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLInputElement>(null)
@@ -671,6 +674,17 @@ export function RichEditor({
                 userAvatarUrl={userAvatarUrl}
               />
             )}
+            {documentId && (
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setShowVersionHistory(true)}
+                title="Version history"
+                aria-label="Version history"
+              >
+                <Clock className="h-4 w-4" />
+              </Button>
+            )}
           </div>
 
           <div className="flex items-center gap-1" role="toolbar" aria-label="Document formatting toolbar">
@@ -874,6 +888,18 @@ export function RichEditor({
                 </div>
               </div>
             </div>
+          )}
+
+          {/* Version History Modal */}
+          {showVersionHistory && (
+            <VersionHistoryModal
+              documentId={documentId!}
+              onClose={() => setShowVersionHistory(false)}
+              onVersionRestored={() => {
+                setShowVersionHistory(false)
+                window.location.reload()
+              }}
+            />
           )}
         </div>
       </main>
