@@ -180,80 +180,88 @@ export const SUPPORTED_WEBHOOK_EVENTS = [
 
 export type WebhookEvent = typeof SUPPORTED_WEBHOOK_EVENTS[number]
 
-const webhookQueue = new Queue("webhook-delivery", {
-  connection: redisConnection,
-  defaultJobOptions: {
-    attempts: 3,
-    backoff: { type: "exponential", delay: 1000 },
-    removeOnComplete: { count: 50, age: 60 * 60 * 1000 }, // 1hr TTL
-    removeOnFail: { count: 200, age: 24 * 60 * 60 * 1000 }, // 24hr TTL
-  },
-})
+let webhookQueue: Queue | null = null
+let webhookWorker: Worker | null = null
 
-// Process webhook deliveries with bounded concurrency (10 concurrent)
-const webhookWorker = new Worker("webhook-delivery", async (job) => {
-  const { endpointId, url, secret, event, payload, idempotencyKey } = job.data as {
-    endpointId: string
-    url: string
-    secret: string
-    event: string
-    payload: unknown
-    idempotencyKey?: string
-  }
-  return deliverWebhook(endpointId, url, secret, event, payload, 1, 30000, Date.now(), idempotencyKey)
-}, {
-  connection: redisConnection,
-  concurrency: 10,
-})
+function ensureWebhookWorker(): void {
+  if (webhookWorker) return
+  if (!process.env.REDIS_URL) return
 
-// Event handlers for webhook worker
-webhookWorker.on("completed", (job) => {
-  if (job) {
-    logger.info("Webhook delivery completed", { jobId: job.id, endpointId: job.data.endpointId })
-  }
-})
+  webhookQueue = new Queue("webhook-delivery", {
+    connection: redisConnection,
+    defaultJobOptions: {
+      attempts: 3,
+      backoff: { type: "exponential", delay: 1000 },
+      removeOnComplete: { count: 50, age: 60 * 60 * 1000 }, // 1hr TTL
+      removeOnFail: { count: 200, age: 24 * 60 * 60 * 1000 }, // 24hr TTL
+    },
+  })
 
-webhookWorker.on("failed", async (job, err) => {
-  if (job) {
-    logger.error("Webhook delivery failed", { 
-      jobId: job.id, 
-      endpointId: job.data.endpointId, 
-      error: err instanceof Error ? err.message : String(err),
-      attemptsMade: job.attemptsMade,
-    })
+  // Process webhook deliveries with bounded concurrency (10 concurrent)
+  webhookWorker = new Worker("webhook-delivery", async (job) => {
+    const { endpointId, url, secret, event, payload, idempotencyKey } = job.data as {
+      endpointId: string
+      url: string
+      secret: string
+      event: string
+      payload: unknown
+      idempotencyKey?: string
+    }
+    return deliverWebhook(endpointId, url, secret, event, payload, 1, 30000, Date.now(), idempotencyKey)
+  }, {
+    connection: redisConnection,
+    concurrency: 10,
+  })
 
-    // Alert on repeated failures for same endpoint
-    const failureKey = `webhook_failures:${job.data.endpointId}`
-    const { cacheIncrement } = await import("@/lib/cache")
-    try {
-      const failures = await cacheIncrement(failureKey, 3600) // 1hr window
-      if (failures >= 10 && process.env.ALERT_WEBHOOK_URL) {
-        await fetch(process.env.ALERT_WEBHOOK_URL, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            level: "critical",
-            message: "Webhook endpoint failing repeatedly",
-            endpointId: job.data.endpointId,
-            url: job.data.url,
-            failures,
-            lastError: err instanceof Error ? err.message : String(err),
-          }),
-        })
-      }
-    } catch {}
-  }
-})
+  // Event handlers for webhook worker
+  webhookWorker.on("completed", (job) => {
+    if (job) {
+      logger.info("Webhook delivery completed", { jobId: job.id, endpointId: job.data.endpointId })
+    }
+  })
 
-webhookWorker.on("stalled", (job) => {
-  if (job) {
-    logger.warn("Webhook delivery stalled", { jobId: (job as any).id, endpointId: (job as any).data.endpointId })
-  }
-})
+  webhookWorker.on("failed", async (job, err) => {
+    if (job) {
+      logger.error("Webhook delivery failed", { 
+        jobId: job.id, 
+        endpointId: job.data.endpointId, 
+        error: err instanceof Error ? err.message : String(err),
+        attemptsMade: job.attemptsMade,
+      })
 
-webhookWorker.on("error", (err) => {
-  logger.error("Webhook worker error", { error: err instanceof Error ? err.message : String(err) })
-})
+      // Alert on repeated failures for same endpoint
+      const failureKey = `webhook_failures:${job.data.endpointId}`
+      const { cacheIncrement } = await import("@/lib/cache")
+      try {
+        const failures = await cacheIncrement(failureKey, 3600) // 1hr window
+        if (failures >= 10 && process.env.ALERT_WEBHOOK_URL) {
+          await fetch(process.env.ALERT_WEBHOOK_URL, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              level: "critical",
+              message: "Webhook endpoint failing repeatedly",
+              endpointId: job.data.endpointId,
+              url: job.data.url,
+              failures,
+              lastError: err instanceof Error ? err.message : String(err),
+            }),
+          })
+        }
+      } catch {}
+    }
+  })
+
+  webhookWorker.on("stalled", (job) => {
+    if (job) {
+      logger.warn("Webhook delivery stalled", { jobId: (job as any).id, endpointId: (job as any).data.endpointId })
+    }
+  })
+
+  webhookWorker.on("error", (err) => {
+    logger.error("Webhook worker error", { error: err instanceof Error ? err.message : String(err) })
+  })
+}
 
 /**
  * Fire a webhook event to all matching active endpoints for a user.
@@ -280,6 +288,8 @@ export async function fireWebhookEvent(
     })
 
     const startTime = Date.now()
+    // Lazy-init the webhook worker only when Redis is configured
+    ensureWebhookWorker()
     // Batch add deliveries with bounded concurrency via BullMQ
     const jobs = matching.map((ep: { id: string; url: string; secret: string; events: string[] | null }) => {
       // Decrypt webhook secret at rest (with plaintext fallback for backward compatibility)
@@ -305,14 +315,16 @@ export async function fireWebhookEvent(
       })
     })
 
-    await webhookQueue.addBulk(jobs).catch((err) => {
-      logger.error("fireWebhookEvent: failed to queue deliveries", {
-        userId,
-        event,
-        count: jobs.length,
-        error: err instanceof Error ? err.message : String(err),
+    if (webhookQueue) {
+      await webhookQueue.addBulk(jobs).catch((err) => {
+        logger.error("fireWebhookEvent: failed to queue deliveries", {
+          userId,
+          event,
+          count: jobs.length,
+          error: err instanceof Error ? err.message : String(err),
+        })
       })
-    })
+    }
   } catch {
     // best-effort
   }
@@ -321,8 +333,10 @@ export async function fireWebhookEvent(
 // Periodic webhook queue cleanup - clean completed/failed jobs based on TTL
 setInterval(async () => {
   try {
-    await webhookQueue.clean(0, 1000, "completed")
-    await webhookQueue.clean(0, 1000, "failed")
+    if (webhookQueue) {
+      await webhookQueue.clean(0, 1000, "completed")
+      await webhookQueue.clean(0, 1000, "failed")
+    }
   } catch (err) {
     logger.warn("Webhook queue cleanup failed", { err })
   }
@@ -331,22 +345,24 @@ setInterval(async () => {
 // Queue depth monitoring for backpressure alerts
 setInterval(async () => {
   try {
-    const counts = await webhookQueue.getJobCounts()
-    if (counts.waiting > 10000) {
-      logger.warn("Webhook queue backlog high", { waiting: counts.waiting, active: counts.active })
-      if (process.env.ALERT_WEBHOOK_URL) {
-        try {
-          await fetch(process.env.ALERT_WEBHOOK_URL, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              level: "warning",
-              message: "Webhook queue backlog high",
-              waiting: counts.waiting,
-              active: counts.active,
-            }),
-          })
-        } catch {}
+    if (webhookQueue) {
+      const counts = await webhookQueue.getJobCounts()
+      if (counts.waiting > 10000) {
+        logger.warn("Webhook queue backlog high", { waiting: counts.waiting, active: counts.active })
+        if (process.env.ALERT_WEBHOOK_URL) {
+          try {
+            await fetch(process.env.ALERT_WEBHOOK_URL, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                level: "warning",
+                message: "Webhook queue backlog high",
+                waiting: counts.waiting,
+                active: counts.active,
+              }),
+            })
+          } catch {}
+        }
       }
     }
   } catch (err) {
