@@ -50,7 +50,7 @@ export async function POST(req: Request) {
     .eq("event_id", eventId)
     .single()
 
-  if (existingEvent?.processed) {
+  if ((existingEvent as { processed?: boolean } | null)?.processed) {
     logger.info(`Duplicate webhook event already processed: ${eventId}`)
     return NextResponse.json({ received: true })
   }
