@@ -3,11 +3,50 @@ const { parse } = require("url")
 const next = require("next")
 const WebSocket = require("ws")
 const { WebSocketServer } = require("y-websocket")
+const fs = require("fs")
+const path = require("path")
 
 const dev = process.env.NODE_ENV !== "production"
 process.chdir(__dirname)
 const app = next({ dev, dir: __dirname })
 const handle = app.getRequestHandler()
+
+const STATIC_DIR = path.join(__dirname, ".next", "static")
+
+function serveStaticFile(req, res, filePath) {
+  fs.stat(filePath, (err, stat) => {
+    if (err || !stat.isFile()) {
+      res.writeHead(404, { "Content-Type": "text/plain" })
+      res.end("Not Found")
+      return
+    }
+    const ext = path.extname(filePath).toLowerCase()
+    const mimeTypes = {
+      ".js": "application/javascript",
+      ".mjs": "application/javascript",
+      ".css": "text/css",
+      ".json": "application/json",
+      ".woff": "font/woff",
+      ".woff2": "font/woff2",
+      ".ttf": "font/ttf",
+      ".eot": "application/vnd.ms-fontobject",
+      ".png": "image/png",
+      ".jpg": "image/jpeg",
+      ".jpeg": "image/jpeg",
+      ".gif": "image/gif",
+      ".svg": "image/svg+xml",
+      ".ico": "image/x-icon",
+      ".webp": "image/webp",
+      ".avif": "image/avif",
+    }
+    const contentType = mimeTypes[ext] || "application/octet-stream"
+    res.writeHead(200, {
+      "Content-Type": contentType,
+      "Cache-Control": "public, max-age=31536000, immutable",
+    })
+    fs.createReadStream(filePath).pipe(res)
+  })
+}
 
 // Fail fast if required environment variables are missing or invalid.
 // This prevents silent authentication failures and misconfigured deployments.
@@ -53,6 +92,15 @@ app.prepare().then(() => {
     }
 
     const parsedUrl = parse(req.url, true)
+    const { pathname } = parsedUrl
+
+    // Serve Next.js static assets directly with correct MIME types
+    if (pathname.startsWith("/_next/static/")) {
+      const filePath = path.join(STATIC_DIR, pathname.slice("/_next/static/".length))
+      serveStaticFile(req, res, filePath)
+      return
+    }
+
     handle(req, res, parsedUrl)
   })
 
