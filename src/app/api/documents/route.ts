@@ -103,7 +103,15 @@ export const GET = withErrorBoundary(async (req) => {
     throw createAppError(error.message, 500, "DATABASE_ERROR")
   }
 
-  const response = { documents: data, count: count ?? 0, page, limit }
+  const response = {
+    documents: (data || []).map((doc) => ({
+      ...doc,
+      content: isEncryptedDocument(doc.content) ? decryptDocument(doc.content) : doc.content,
+    })),
+    count: count ?? 0,
+    page,
+    limit,
+  }
   await cacheSet(cacheKey, response, 300)
 
   return NextResponse.json(response)
@@ -174,6 +182,16 @@ export const POST = withErrorBoundary(async (req) => {
   let content_type = "text/plain"
   let encryptionKeyWrapped: string | null = null
   let encryptionIv: string | null = null
+  let encryptionAlgorithm: string | null = null
+
+  // Auto-encrypt at rest when DOCUMENT_ENCRYPTION_KEY is configured,
+  // unless the client explicitly provided encrypted content.
+  const shouldEncryptAtRest = !!process.env.DOCUMENT_ENCRYPTION_KEY && !encrypted
+
+  if (shouldEncryptAtRest && content !== null) {
+    content = encryptDocument(content)
+    encryptionAlgorithm = "AES-256-GCM"
+  }
 
   // If template_id provided, fetch template and use its content as starting point.
   // Validate template ownership at insert time via foreign key constraint to avoid TOCTOU.
@@ -194,6 +212,12 @@ export const POST = withErrorBoundary(async (req) => {
 
     content = template.content || ""
     content_type = template.mime_type || "application/vnd.forgedocs.document+json"
+
+    // Re-encrypt template content at rest if needed
+    if (shouldEncryptAtRest) {
+      content = encryptDocument(content ?? "")
+      encryptionAlgorithm = "AES-256-GCM"
+    }
   }
 
   // Handle client-side encrypted content
@@ -223,7 +247,7 @@ export const POST = withErrorBoundary(async (req) => {
         version: 1,
         encryption_key_wrapped: encryptionKeyWrapped,
         encryption_iv: encryptionIv,
-        encryption_algorithm: encrypted ? "AES-256-GCM" : null,
+        encryption_algorithm: encryptionAlgorithm,
       })
       .select()
       .single(),

@@ -7,8 +7,23 @@ import { ConversionService } from "@/lib/services/conversion-service"
 import { conversionJobSchema, type ConversionType } from "@/lib/conversion"
 import { withErrorBoundary, createAppError } from "@/lib/api-error"
 import { extractIdempotencyKey, checkIdempotencyKey, storeIdempotencyResult } from "@/lib/idempotency"
+import { Queue } from "bullmq"
 
 export const maxDuration = 300
+
+const REDIS_URL = process.env.REDIS_URL || "redis://localhost:6379"
+
+const conversionQueue = new Queue("document-conversion", {
+  connection: {
+    url: REDIS_URL,
+  },
+  defaultJobOptions: {
+    attempts: 3,
+    backoff: { type: "exponential", delay: 2000 },
+    removeOnComplete: { count: 1000, age: 24 * 60 * 60 * 1000 },
+    removeOnFail: { count: 500, age: 7 * 24 * 60 * 60 * 1000 },
+  },
+})
 
 export const GET = withErrorBoundary(async (req: Request): Promise<NextResponse> => {
   const rateLimitError = await documentRateLimit(req)
@@ -174,6 +189,31 @@ export const POST = withErrorBoundary(async (req: Request): Promise<NextResponse
     options,
     source_document_id: body.source_document_id,
   }, user.id)
+
+  // Enqueue the job for the worker to process
+  try {
+    await conversionQueue.add("convert", {
+      type,
+      userId: user.id,
+      sourceUrl: source_url,
+      targetFormat: target_format,
+      sourceFormat: source_format,
+      jobId: job.id,
+      options,
+      value,
+    })
+  } catch (queueErr) {
+    // If queueing fails, mark the job as failed so it's not stuck pending
+    await (supabase
+      .from("conversion_jobs") as any)
+      .update({
+        status: "failed",
+        error_message: "Failed to enqueue conversion job",
+        completed_at: new Date().toISOString(),
+      })
+      .eq("id", job.id)
+    throw createAppError("Failed to queue conversion job", 503, "QUEUE_ERROR")
+  }
 
   const response = NextResponse.json({ job }, { status: 201 })
   if (idempotencyKey) {

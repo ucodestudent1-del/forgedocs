@@ -1,12 +1,12 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { DashboardHeader } from "@/components/dashboard/header"
-import { useToast } from "@/components/ui/use-toast"
+import { useToast } from "@/components/ui/toast"
 import { apiFetch } from "@/lib/api-client"
 import {
   FileSignature,
@@ -42,31 +42,26 @@ export default function ESignaturesPage() {
   const [loading, setLoading] = useState(false)
   const { toast } = useToast()
 
-  // Mock data for demo
-  const mockRequests = [
-    {
-      id: "1",
-      documentName: "Service Agreement.pdf",
-      status: "completed",
-      signers: [{ name: "John Doe", email: "john@example.com", status: "signed" }, { name: "Jane Smith", email: "jane@example.com", status: "signed" }],
-      createdAt: "2024-01-15T10:00:00Z",
-      completedAt: "2024-01-15T14:30:00Z",
-    },
-    {
-      id: "2",
-      documentName: "NDA.pdf",
-      status: "pending",
-      signers: [{ name: "Bob Wilson", email: "bob@example.com", status: "pending" }],
-      createdAt: "2024-01-20T09:00:00Z",
-    },
-    {
-      id: "3",
-      documentName: "Contract.pdf",
-      status: "sent",
-      signers: [{ name: "Alice Brown", email: "alice@example.com", status: "viewed" }, { name: "Charlie Davis", email: "charlie@example.com", status: "pending" }],
-      createdAt: "2024-01-22T11:00:00Z",
-    },
-  ]
+  // ---- Dashboard tab: fetch real signature requests ----
+  async function fetchSignatureRequests() {
+    setLoading(true)
+    try {
+      const res = await apiFetch("/api/e-signatures/list")
+      if (!res.ok) throw new Error("Failed to load signature requests")
+      const data = await res.json()
+      setSigningRequests(data.signature_requests || [])
+    } catch (e) {
+      toast({ title: "Failed to load signature requests", variant: "destructive" })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    if (activeTab === "dashboard") {
+      fetchSignatureRequests()
+    }
+  }, [activeTab])
 
   if (activeTab === "dashboard") {
     return (
@@ -84,10 +79,10 @@ export default function ESignaturesPage() {
 
         {/* Stats */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          <StatCard title="Total Requests" value={mockRequests.length} icon={FileSignature} />
-          <StatCard title="Pending" value={mockRequests.filter((r) => r.status === "pending").length} icon={Clock} color="yellow" />
-          <StatCard title="Completed" value={mockRequests.filter((r) => r.status === "completed").length} icon={CheckCircle} color="green" />
-          <StatCard title="Expired" value={mockRequests.filter((r) => r.status === "expired").length} icon={AlertTriangle} color="red" />
+          <StatCard title="Total Requests" value={signingRequests.length} icon={FileSignature} />
+          <StatCard title="Pending" value={signingRequests.filter((r) => r.status === "pending").length} icon={Clock} color="yellow" />
+          <StatCard title="Completed" value={signingRequests.filter((r) => r.status === "completed").length} icon={CheckCircle} color="green" />
+          <StatCard title="Expired" value={signingRequests.filter((r) => r.status === "expired").length} icon={AlertTriangle} color="red" />
         </div>
 
         {/* Recent Requests */}
@@ -111,7 +106,7 @@ export default function ESignaturesPage() {
                 <div className="col-span-1">Actions</div>
               </div>
               <div className="divide-y">
-                {mockRequests.slice(0, 5).map((request) => (
+                {signingRequests.slice(0, 5).map((request) => (
                   <div key={request.id} className="grid grid-cols-12 items-center px-4 py-3 gap-4">
                     <div className="col-span-4">
                       <div className="flex items-center gap-3">
@@ -119,14 +114,14 @@ export default function ESignaturesPage() {
                           <FileSignature className="h-5 w-5 text-muted-foreground" />
                         </div>
                         <div>
-                          <p className="font-medium truncate">{request.documentName}</p>
-                          <p className="text-xs text-muted-foreground">{request.signers.length} signer(s)</p>
+                          <p className="font-medium truncate">{request.document_name}</p>
+                          <p className="text-xs text-muted-foreground">{request.signature_request_signers?.length || 0} signer(s)</p>
                         </div>
                       </div>
                     </div>
                     <div className="col-span-3">
                       <div className="flex flex-wrap gap-1">
-                        {request.signers.map((signer: any, i: number) => (
+                        {(request.signature_request_signers || []).map((signer: any, i: number) => (
                           <Badge key={i} variant="secondary" className="text-xs">
                             {signer.name} ({signer.status})
                           </Badge>
@@ -139,7 +134,7 @@ export default function ESignaturesPage() {
                       </Badge>
                     </div>
                     <div className="col-span-2 text-sm text-muted-foreground">
-                      {new Date(request.createdAt).toLocaleDateString()}
+                      {new Date(request.created_at).toLocaleDateString()}
                     </div>
                     <div className="col-span-1">
                       <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="View signature request">
@@ -148,6 +143,11 @@ export default function ESignaturesPage() {
                     </div>
                   </div>
                 ))}
+                {signingRequests.length === 0 && (
+                  <div className="p-8 text-center text-muted-foreground">
+                    <p>No signature requests yet.</p>
+                  </div>
+                )}
               </div>
             </div>
           </CardContent>
@@ -351,14 +351,14 @@ export default function ESignaturesPage() {
               <div className="col-span-2">Actions</div>
             </div>
             <div className="divide-y">
-              {mockRequests.map((request) => (
+              {signingRequests.map((request) => (
                 <div key={request.id} className="grid grid-cols-12 items-center px-4 py-3 gap-4">
                   <div className="col-span-3">
-                    <p className="font-medium">{request.documentName}</p>
+                    <p className="font-medium">{request.document_name}</p>
                   </div>
                   <div className="col-span-3">
                     <div className="flex flex-wrap gap-1">
-                      {request.signers.map((signer: any, i: number) => (
+                      {(request.signature_request_signers || []).map((signer: any, i: number) => (
                         <Badge key={i} variant="secondary" className="text-xs">
                           {signer.name} - {signer.status}
                         </Badge>
@@ -371,7 +371,7 @@ export default function ESignaturesPage() {
                     </Badge>
                   </div>
                   <div className="col-span-2 text-sm text-muted-foreground">
-                    {new Date(request.createdAt).toLocaleDateString()}
+                    {new Date(request.created_at).toLocaleDateString()}
                   </div>
                   <div className="col-span-2 flex items-center gap-2">
                     <Button variant="ghost" size="icon" aria-label="View document"><Eye className="h-4 w-4" /></Button>
@@ -380,6 +380,11 @@ export default function ESignaturesPage() {
                   </div>
                 </div>
               ))}
+              {signingRequests.length === 0 && (
+                <div className="p-8 text-center text-muted-foreground">
+                  <p>No signature requests yet.</p>
+                </div>
+              )}
             </div>
           </div>
         </CardContent>
