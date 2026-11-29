@@ -373,7 +373,6 @@ const worker = new Worker<ConversionJobData, { success: boolean; outputUrl?: str
       throw new Error("Job claimed by another worker or not pending")
     }
 
-    try {
     // Update job status to processing in Supabase (only if still pending to avoid stale transitions)
     const { error: statusError } = await withSupabaseCircuitBreaker<{ error: any }>(() =>
       (supabase
@@ -384,44 +383,43 @@ const worker = new Worker<ConversionJobData, { success: boolean; outputUrl?: str
         .select()
     )
 
-    if (statusError) {
+if (statusError) {
       throw statusError
     }
 
-    try {
-      // ---- Unit conversion ----
-      if (type === "unit") {
-        await withSupabaseCircuitBreaker(() =>
-          (supabase
-            .from("conversion_jobs") as any)
-            .update({
-              status: "completed",
-              output_url: `unit://${sourceFormat}->${targetFormat}`,
-              output_mime_type: "application/json",
-              completed_at: new Date().toISOString(),
-            })
-            .eq("id", jobId)
-            .select()
-        )
-        return { success: true, type: "unit" }
-      }
+    // ---- Unit conversion ----
+    if (type === "unit") {
+      await withSupabaseCircuitBreaker(() =>
+        (supabase
+          .from("conversion_jobs") as any)
+          .update({
+            status: "completed",
+            output_url: `unit://${sourceFormat}->${targetFormat}`,
+            output_mime_type: "application/json",
+            completed_at: new Date().toISOString(),
+          })
+          .eq("id", jobId)
+          .select()
+      )
+      return { success: true, type: "unit" }
+    }
 
-      // ---- Metadata transformation ----
-      if (type === "metadata") {
-        await withSupabaseCircuitBreaker(() =>
-          (supabase
-            .from("conversion_jobs") as any)
-            .update({
-              status: "completed",
-              output_url: `metadata://${sourceFormat}->${targetFormat}`,
-              output_mime_type: "application/json",
-              completed_at: new Date().toISOString(),
-            })
-            .eq("id", jobId)
-            .select()
-        )
-        return { success: true, type: "metadata" }
-      }
+    // ---- Metadata transformation ----
+    if (type === "metadata") {
+      await withSupabaseCircuitBreaker(() =>
+        (supabase
+          .from("conversion_jobs") as any)
+          .update({
+            status: "completed",
+            output_url: `metadata://${sourceFormat}->${targetFormat}`,
+            output_mime_type: "application/json",
+            completed_at: new Date().toISOString(),
+          })
+          .eq("id", jobId)
+          .select()
+      )
+      return { success: true, type: "metadata" }
+    }
 
       // ---- Document conversion ----
       // Use consistent prefix for all temp files to enable proper cleanup
@@ -511,7 +509,6 @@ const worker = new Worker<ConversionJobData, { success: boolean; outputUrl?: str
           cleanupPromises.push(fs.unlink(resultPath).catch(err => logger.warn("Output cleanup failed", { path: resultPath, err })))
         }
 await Promise.allSettled(cleanupPromises)
-      }
       }
     },
     {
@@ -686,7 +683,7 @@ const originalCheckTmpDiskUsage = checkTmpDiskUsage
 // Periodic queue depth update for health monitoring
   setInterval(async () => {
     try {
-      const counts = await worker.getJobCounts()
+      const counts = await (worker as any).getJobCounts()
       workerHealth.queueDepth = (counts.waiting || 0) + (counts.active || 0) + (counts.delayed || 0)
     } catch {}
   }, 30 * 1000) // Every 30 seconds
