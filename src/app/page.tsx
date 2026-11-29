@@ -1,10 +1,16 @@
 import { Metadata } from "next"
 import { ClientFaqSection } from "@/components/client/FaqSection"
-import { headers } from "next/headers"
 import dynamic from "next/dynamic"
 
-const ScrollIndicator = dynamic(() => import("@/components/ui/scroll-indicator").then((mod) => mod.ScrollIndicator), { loading: () => null })
-const Navbar = dynamic(() => import("@/components/ui/navbar").then((mod) => mod.Navbar), { loading: () => null })
+const ScrollIndicator = dynamic(
+  () => import("@/components/ui/scroll-indicator").then((mod) => mod.ScrollIndicator),
+  { loading: () => null, ssr: false }
+)
+
+const Navbar = dynamic(
+  () => import("@/components/ui/navbar").then((mod) => mod.Navbar),
+  { loading: () => null, ssr: false }
+)
 
 export const metadata: Metadata = {
   title: "ForgeDocs - Professional Document Management for Modern Teams",
