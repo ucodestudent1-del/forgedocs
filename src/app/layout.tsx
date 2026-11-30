@@ -172,9 +172,7 @@ export default async function RootLayout({
   children: React.ReactNode
 }) {
   const headersList = await headers()
-  const cookieHeader = headersList.get("cookie") || ""
-  const cspNonceMatch = cookieHeader.match(/csp-nonce=([^;]+)/)
-  const nonce = cspNonceMatch ? cspNonceMatch[1] : undefined
+  const nonce = headersList.get("x-csp-nonce") || undefined
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
