@@ -77,30 +77,22 @@ type MiddlewareFn = (request: NextRequest, response: NextResponse) => Promise<Ne
 // Individual Middleware Functions
 // ============================================================================
 
-async function withCspNonce(request: NextRequest, response: NextResponse): Promise<NextResponse> {
+async function withCspNonce(request: NextRequest, response: NextResponse): Promise<void> {
   const cspNonce = generateCspNonce()
 
-  const requestHeaders = new Headers(request.headers)
-  requestHeaders.set("x-csp-nonce", cspNonce)
-  const newRequest = new NextRequest(request.url, {
-    headers: requestHeaders,
-    method: request.method,
-    body: request.body,
-    redirect: request.redirect,
-    credentials: request.credentials,
-    cache: request.cache,
-    integrity: request.integrity,
-    keepalive: request.keepalive,
-    mode: request.mode,
-    referrer: request.referrer,
-    referrerPolicy: request.referrerPolicy,
-  })
+  // Set CSP headers on the response
+  response.headers.set("x-csp-nonce", cspNonce)
+  response.headers.set("Content-Security-Policy", buildCspHeader(cspNonce))
+  response.headers.set("Content-Security-Policy-Report-Only", buildCspReportOnlyHeader(cspNonce))
 
-  const finalResponse = NextResponse.next({ request: newRequest })
-  finalResponse.headers.set("x-csp-nonce", cspNonce)
-  finalResponse.headers.set("Content-Security-Policy", buildCspHeader(cspNonce))
-  finalResponse.headers.set("Content-Security-Policy-Report-Only", buildCspReportOnlyHeader(cspNonce))
-  return finalResponse
+  // Set nonce in a cookie so the layout can read it via headers()
+  response.cookies.set("csp-nonce", cspNonce, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: 60 * 60, // 1 hour
+  })
 }
 
 async function withRedirectLoopProtection(request: NextRequest, response: NextResponse): Promise<NextResponse | void> {
@@ -386,9 +378,13 @@ export async function middleware(request: NextRequest) {
     try {
       const result = await mw(request, response)
       if (result instanceof NextResponse) {
-        return result
-      }
-      if (result !== undefined) {
+        // Only terminate on redirect/error responses (non-200 or redirected)
+        if (result.status !== 200 || result.redirected) {
+          return result
+        }
+        // Successful middleware that returns a modified response - use it and continue
+        response = result
+      } else if (result !== undefined) {
         response = result
       }
     } catch (err) {
