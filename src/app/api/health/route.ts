@@ -88,7 +88,7 @@ export async function GET() {
 
   // ---- Circuit breaker status ----
   let circuitBreakersHealthy = true
-  const circuitStates = getAllCircuitStates()
+  const circuitStates = await getAllCircuitStates()
   const circuitBreakers: Record<string, { state: string; failures: number }> = {}
   for (const [name, state] of Object.entries(circuitStates)) {
     circuitBreakers[name] = {

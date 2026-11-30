@@ -110,7 +110,7 @@ export const POST = withErrorBoundary(async (request) => {
       throw createAppError("Tool not implemented", 501, "NOT_IMPLEMENTED")
   }
 
-  const buffer = Buffer.from(processedPdf as unknown as ArrayBuffer)
+  const buffer = Buffer.from(processedPdf)
   const base64Pdf = buffer.toString("base64")
   
   return NextResponse.json({ 

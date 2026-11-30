@@ -1,6 +1,5 @@
 import "server-only"
 import { cacheGet, cacheDel, cacheEval } from "@/lib/cache"
-import { getClientIdentifier } from "@/lib/client-identifier"
 
 const LOCKOUT_THRESHOLD = 5
 const LOCKOUT_DURATION_MS = 15 * 60 * 1000 // 15 minutes

@@ -279,7 +279,7 @@ export function createTierLimitMiddleware(metric: "documents_created" | "convers
   }
 }
 
-// Feature gating helpers
+// Feature gating helpers — DB-driven via getTierLimits, with hardcoded fallback only when DB unavailable
 export function hasFeature(tier: string, feature: keyof TierLimits): boolean {
   const limits = TIER_LIMITS[tier] || TIER_LIMITS.free
   return limits[feature] as boolean

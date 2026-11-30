@@ -3,10 +3,6 @@ import { getRedisClient } from "@/lib/cache"
 import { getClientIdentifier } from "@/lib/client-identifier"
 import logger from "@/lib/logger"
 
-const FAIL_OPEN_ENDPOINTS = new Set([
-  "/api/health",
-])
-
 export interface RateLimitConfig {
   windowMs: number
   maxRequests: number
@@ -129,7 +125,7 @@ function cleanSlidingWindowMemory(key: string, windowStart: number): void {
   slidingWindowMemoryStore.set(key, valid)
 }
 
-export async function checkRateLimit(identifier: string, config: RateLimitConfig, pathname: string = ""): Promise<RateLimitInfo> {
+export async function checkRateLimit(identifier: string, config: RateLimitConfig): Promise<RateLimitInfo> {
   const now = Date.now()
   const windowMs = config.windowMs
   const ttlSeconds = Math.ceil(windowMs / 1000) + 1
@@ -174,33 +170,21 @@ export async function checkRateLimit(identifier: string, config: RateLimitConfig
       allowed = result[0] === 1
       count = result[1]
     } catch {
-      // Redis unavailable — use degraded-mode local in-memory rate limiting.
-      // This is per-process and not shared across workers, so it's only a
-      // fallback to maintain availability during Redis outages.
-      const degradedKey = `degraded:${redisKey}`
-      const entries = slidingWindowMemoryStore.get(degradedKey) || []
-      const valid = entries.filter((e) => e.timestamp > windowStart)
-      count = valid.length
-
-      if (count >= config.maxRequests) {
-        allowed = false
-      } else {
-        allowed = true
-        const member = `${now}:${Math.random()}`
-        valid.push({ timestamp: now, member })
-        slidingWindowMemoryStore.set(degradedKey, valid)
-        count++
-      }
-
-      logger.warn("Redis unavailable — rate limiter degraded mode (per-process, not shared)", {
+      // Redis unavailable — fail closed for rate limiting. Per-process in-memory
+      // limits are not shared across replicas and can be bypassed under load,
+      // so rejecting is safer than allowing unbounded traffic during outages.
+      logger.warn("Redis unavailable — rate limiter failing closed", {
         redisKey,
         identifier,
-        limited: !allowed,
+        limited: true,
       })
 
-      const limited = !allowed
-      const remaining = Math.max(0, config.maxRequests - count)
-      return { limited, remaining, resetTime: now + config.windowMs, total: config.maxRequests }
+      return {
+        limited: true,
+        remaining: 0,
+        resetTime: now + config.windowMs,
+        total: config.maxRequests,
+      }
     }
   }
 
@@ -275,7 +259,7 @@ export async function rateLimitMiddleware(request: NextRequest) {
   }
 
   const identifier = getClientIdentifier(request)
-  const limitInfo = await checkRateLimit(identifier, matchedConfig, path)
+  const limitInfo = await checkRateLimit(identifier, matchedConfig)
 
   if (limitInfo.limited) {
     return rateLimitResponse(limitInfo)

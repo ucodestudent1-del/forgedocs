@@ -270,7 +270,7 @@ async function withRateLimiting(request: NextRequest, response: NextResponse): P
 
   let rateLimitInfo
   try {
-    rateLimitInfo = await checkRateLimit(identifier, config, pathname)
+    rateLimitInfo = await checkRateLimit(identifier, config)
   } catch {
     // Rate limiter unavailable — allow request through
     return

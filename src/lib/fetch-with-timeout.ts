@@ -12,11 +12,23 @@ import logger from "@/lib/logger"
  * @returns A fetch-compatible function
  */
 export function createFetchWithTimeout(timeoutMs: number = 10000) {
-  return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+  return async (
+    input: RequestInfo | URL,
+    init?: RequestInit,
+    requestId?: string,
+  ): Promise<Response> => {
     const controller = new AbortController()
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
 
     const inputString = typeof input === "string" ? input : input instanceof URL ? input.toString() : String(input)
+
+    // Propagate request ID for distributed tracing
+    if (requestId) {
+      const existingHeaders = init?.headers as Record<string, string> | undefined
+      if (existingHeaders && !existingHeaders["x-request-id"]) {
+        existingHeaders["x-request-id"] = requestId
+      }
+    }
 
     try {
       const response = await fetch(input, {

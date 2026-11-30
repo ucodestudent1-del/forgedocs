@@ -151,8 +151,11 @@ describe('Billing webhook idempotency', () => {
 
     expect(res.status).toBe(500)
     expect(handler).toHaveBeenCalled()
-    // Event must NOT be marked processed so Stripe retries and the handler
+    // Event must NOT be marked processed=true so Stripe retries and the handler
     // re-runs (idempotently) instead of the billing event being silently lost.
-    expect(updateMock).not.toHaveBeenCalled()
+    // The claim step legitimately calls .update() to set processed='processing',
+    // and the failure path resets to processed=false — neither marks it processed=true.
+    const updateCalls = updateMock.mock.calls.map((call: any[]) => call[0])
+    expect(updateCalls).not.toContainEqual(expect.objectContaining({ processed: true }))
   })
 })

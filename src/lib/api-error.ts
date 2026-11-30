@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
 import logger from "@/lib/logger"
-import crypto from "crypto"
+import { createHash } from "crypto"
 import { sanitizeObject } from "@/lib/logger"
 
 export interface ApiErrorResponse {
@@ -221,14 +221,28 @@ export function withErrorBoundary(handler: ApiHandler): ApiHandler {
 
       // Add ETag support for GET requests
       if (req.method === "GET") {
-        const body = response.body
-        // Only add ETag if we can read the body (JSON responses)
         const etagHeader = response.headers.get("etag")
         if (!etagHeader) {
           const ifNoneMatch = req.headers.get("if-none-match")
-          // We can't easily compute ETag without reading body, so skip if-none-match check
-          // but we can still add ETag for future requests
-          response.headers.set("Cache-Control", "private, no-store")
+          try {
+            const cloned = response.clone()
+            const body = await cloned.text()
+            const etag = createHash("sha256").update(body).digest("hex").slice(0, 32)
+            response.headers.set("etag", `"${etag}"`)
+
+            if (ifNoneMatch && ifNoneMatch.replace(/"/g, "") === etag) {
+              return new NextResponse(null, {
+                status: 304,
+                headers: {
+                  "x-request-id": requestId,
+                  "etag": `"${etag}"`,
+                  "Cache-Control": "private, no-store",
+                },
+              })
+            }
+          } catch {
+            // If we can't read the body, skip ETag
+          }
         }
       }
 

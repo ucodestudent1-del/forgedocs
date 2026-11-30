@@ -12,7 +12,7 @@ import { withErrorBoundary, createAppError } from "@/lib/api-error"
 import { withTimeout, SUPABASE_TIMEOUT_MS } from "@/lib/with-timeout"
 import { getApiUserId } from "@/lib/api-key"
 import { getGuestUserId, isGuestMode } from "@/lib/guest-session"
-import { encryptDocument, decryptDocument, isEncryptedDocument } from "@/lib/encryption"
+import { encryptDocument, isEncryptedDocument } from "@/lib/encryption"
 import { fireWebhookEvent, type WebhookEvent } from "@/lib/webhooks"
 import {
   requireAccountMembership,
@@ -104,7 +104,9 @@ export const GET = withErrorBoundary(async (req) => {
   const response = {
     documents: (data || []).map((doc) => ({
       ...doc,
-      content: isEncryptedDocument(doc.content) ? decryptDocument(doc.content) : doc.content,
+      // Exclude full content from list responses — fetch via GET /api/documents/[id] when needed
+      content: undefined,
+      encrypted: isEncryptedDocument(doc.content),
     })),
     count: count ?? 0,
     page,

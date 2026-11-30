@@ -1,6 +1,6 @@
 import { generateSecret as otpGenerateSecret, generateURI, verifySync } from "otplib"
 import QRCode from "qrcode"
-import { randomBytes, createHash, timingSafeEqual, createCipheriv, createDecipheriv, createHmac, scryptSync } from "crypto"
+import { randomBytes, createHash, timingSafeEqual, createCipheriv, createDecipheriv, scryptSync } from "crypto"
 import logger from "@/lib/logger"
 
 export const MFA_ISSUER = "ForgeDocs"
@@ -74,8 +74,7 @@ export function decryptSecret(ciphertext: string): string | null {
       decipher.setAuthTag(Buffer.from(tagHex, "hex"))
       const decrypted = Buffer.concat([decipher.update(Buffer.from(dataHex, "hex")), decipher.final()])
       return decrypted.toString("utf8")
-    } catch (err) {
-      lastError = err instanceof Error ? err : new Error(String(err))
+    } catch {
       continue
     }
   }

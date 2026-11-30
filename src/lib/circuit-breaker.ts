@@ -1,4 +1,4 @@
-import { cacheGet, cacheSet, cacheDel } from "@/lib/cache"
+import { cacheGet, cacheSet } from "@/lib/cache"
 
 export enum CircuitState {
   CLOSED = "closed",
@@ -74,9 +74,32 @@ export class CircuitBreaker {
     return this.state
   }
 
-  getStats(): CircuitBreakerStats {
+  /**
+   * Always consult Redis for the authoritative circuit state so all replicas
+   * see consistent degradation behavior. Falls back to in-memory state if
+   * Redis is unavailable.
+   */
+  async getSharedState(): Promise<CircuitState> {
+    try {
+      const data = await cacheGet<{ state: CircuitState; failures: number; successes: number; nextAttempt: number | null }>(
+        `circuitbreaker:${this.name}`
+      )
+      if (data) {
+        this.state = data.state
+        this.failures = data.failures
+        this.successes = data.successes
+        this.nextAttempt = data.nextAttempt
+      }
+    } catch {
+      // Fall back to in-memory state
+    }
+    return this.getState()
+  }
+
+  async getStats(): Promise<CircuitBreakerStats> {
+    const state = await this.getSharedState()
     return {
-      state: this.getState(),
+      state,
       failures: this.failures,
       successes: this.successes,
       nextAttempt: this.nextAttempt,
@@ -84,7 +107,7 @@ export class CircuitBreaker {
   }
 
   async execute<T>(operation: () => Promise<T>): Promise<T> {
-    const state = this.getState()
+    const state = await this.getSharedState()
 
     if (state === CircuitState.OPEN) {
       throw new Error(`Circuit breaker is OPEN. Next attempt at ${new Date(this.nextAttempt!).toISOString()}`)
@@ -187,10 +210,10 @@ export function resetAllCircuitBreakers(): void {
   }
 }
 
-export function getAllCircuitBreakerStats(): Record<string, CircuitBreakerStats> {
+export async function getAllCircuitBreakerStats(): Promise<Record<string, CircuitBreakerStats>> {
   const stats: Record<string, CircuitBreakerStats> = {}
   for (const [name, cb] of circuitBreakers.entries()) {
-    stats[name] = cb.getStats()
+    stats[name] = await cb.getStats()
   }
   return stats
 }

@@ -1,6 +1,5 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "crypto"
 import { createReadOnlyClient, createRouteAuthClient } from "@/lib/supabase"
-import { checkRateLimit } from "@/lib/rate-limiter"
 
 export const API_KEY_PREFIX = "sk_live"
 export const API_KEY_LENGTH = 32 // random bytes
@@ -156,7 +155,7 @@ export function checkApiKeyPermissions(
   const missing: string[] = []
 
   for (const perm of required) {
-    const [resource, action] = perm.split(":")
+    const [resource] = perm.split(":")
 
     // Exact match
     if (keyPermissions[perm] === true) continue

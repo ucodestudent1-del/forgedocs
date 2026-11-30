@@ -149,7 +149,7 @@ describe('New API routes (plan implementation)', () => {
 
     it('GET returns 401 when unauthenticated', async () => {
       client.auth.getUser.mockResolvedValue({ data: { user: null }, error: null })
-      const res = await GET(req('http://localhost/api/documents/doc-1/comments'))
+      const res = await GET(req('http://localhost/api/documents/doc-1/comments'), { params: { id: 'doc-1' } } as any)
       const data = await res.json()
       expect(res.status).toBe(401)
     })
@@ -158,7 +158,7 @@ describe('New API routes (plan implementation)', () => {
       const res = await POST(req('http://localhost/api/documents/doc-1/comments', {
         method: 'POST',
         body: { content: 'Hello' },
-      }))
+      }), { params: { id: 'doc-1' } } as any)
       const data = await res.json()
       expect(res.status).toBe(201)
       expect(data.comment.id).toBe('c-1')

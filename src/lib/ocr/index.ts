@@ -1,7 +1,5 @@
-import { performOCR as performTesseractOCR, terminateOCR } from './tesseract'
 import logger from "@/lib/logger"
 export { performOCR as performTesseractOCR, terminateOCR } from './tesseract'
-export type TesseractResult = OCRResult
 export type { CloudOCRResult } from './cloud'
 
 export interface OCRResult {
@@ -11,6 +9,8 @@ export interface OCRResult {
   provider: string
   language?: string
 }
+
+export type TesseractResult = OCRResult
 
 export interface OCROptions {
   provider?: 'auto' | 'tesseract' | 'aws' | 'google' | 'azure'
@@ -76,14 +76,11 @@ export async function performOCR(
 }> {
   const {
     provider = 'auto',
-    language = 'eng',
     onProgress,
-    signal,
     fallbackToCloud = true
   } = options
   
   const availableProviders = await getAvailableProviders()
-  const providerNames = availableProviders.map(p => p.name.toLowerCase().replace(/\s+/g, ''))
   
   let selectedProvider = provider
   if (provider === 'auto') {

@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server"
 import { createRouteAuthClient } from "@/lib/supabase"
 import { validateCSRF } from "@/lib/csrf"
-import { createAppError } from "@/lib/api-error"
 import logger from "@/lib/logger"
 import { getGuestUserId, isGuestMode } from "@/lib/guest-session"
 
@@ -52,7 +51,7 @@ export function withAuth(
   return async (req: Request, ...args: any[]): Promise<NextResponse> => {
     const supabase = await createRouteAuthClient()
 
-    const { data: { user }, error } = await supabase.auth.getUser()
+    const { data: { user } } = await supabase.auth.getUser()
 
     let effectiveUser = user
 
