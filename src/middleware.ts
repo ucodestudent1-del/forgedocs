@@ -79,11 +79,7 @@ type MiddlewareFn = (request: NextRequest, response: NextResponse) => Promise<Ne
 
 async function withCspNonce(request: NextRequest, response: NextResponse): Promise<NextResponse> {
   const cspNonce = generateCspNonce()
-  response.headers.set("x-csp-nonce", cspNonce)
-  response.headers.set("Content-Security-Policy", buildCspHeader(cspNonce))
-  response.headers.set("Content-Security-Policy-Report-Only", buildCspReportOnlyHeader(cspNonce))
 
-  // Also set nonce on request so downstream (layout) can read it via headers()
   const requestHeaders = new Headers(request.headers)
   requestHeaders.set("x-csp-nonce", cspNonce)
   const newRequest = new NextRequest(request.url, {
@@ -99,7 +95,12 @@ async function withCspNonce(request: NextRequest, response: NextResponse): Promi
     referrer: request.referrer,
     referrerPolicy: request.referrerPolicy,
   })
-  return NextResponse.next({ request: newRequest })
+
+  const finalResponse = NextResponse.next({ request: newRequest })
+  finalResponse.headers.set("x-csp-nonce", cspNonce)
+  finalResponse.headers.set("Content-Security-Policy", buildCspHeader(cspNonce))
+  finalResponse.headers.set("Content-Security-Policy-Report-Only", buildCspReportOnlyHeader(cspNonce))
+  return finalResponse
 }
 
 async function withRedirectLoopProtection(request: NextRequest, response: NextResponse): Promise<NextResponse | void> {
