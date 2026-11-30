@@ -16,7 +16,9 @@ const STATIC_DIR = path.join(__dirname, ".next", "static")
 function serveStaticFile(req, res, filePath) {
   fs.stat(filePath, (err, stat) => {
     if (err || !stat.isFile()) {
-      res.writeHead(404, { "Content-Type": "text/plain" })
+      const ext = path.extname(filePath).toLowerCase()
+      const fallbackTypes = { ".js": "application/javascript", ".mjs": "application/javascript", ".css": "text/css" }
+      res.writeHead(404, { "Content-Type": fallbackTypes[ext] || "text/plain" })
       res.end("Not Found")
       return
     }
