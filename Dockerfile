@@ -30,6 +30,8 @@ RUN npm ci
 # Prebuild hook patches Next.js webpack internals (see scripts/patch-webpack.js)
 COPY . ./
 RUN npm run build
+# Fail fast if static assets were not produced by the build
+RUN test -d /app/.next/static && test "$(ls -A /app/.next/static)" || (echo "ERROR: .next/static is empty or missing after build" && exit 1)
 
 # Runner stage
 FROM node:24-alpine AS runner

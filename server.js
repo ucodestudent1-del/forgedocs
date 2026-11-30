@@ -18,6 +18,7 @@ function serveStaticFile(req, res, filePath) {
     if (err || !stat.isFile()) {
       const ext = path.extname(filePath).toLowerCase()
       const fallbackTypes = { ".js": "application/javascript", ".mjs": "application/javascript", ".css": "text/css" }
+      console.error(`[static] 404 missing file: ${pathname} -> ${filePath}`)
       res.writeHead(404, { "Content-Type": fallbackTypes[ext] || "text/plain" })
       res.end("Not Found")
       return
