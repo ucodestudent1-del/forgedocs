@@ -351,7 +351,7 @@ function stripLocale(pathname: string): string {
 
 function isPublicPath(pathname: string): boolean {
   const path = stripLocale(pathname)
-  const publicPaths = ["/", "/login", "/signup", "/forgot-password", "/reset-password", "/verify-email", "/auth", "/about", "/contact", "/blog", "/help", "/pricing", "/features", "/solutions", "/faq", "/terms", "/privacy", "/cancellation-policy", "/refund-policy", "/reader", "/document-generator", "/offline", "/api/auth/callback", "/api/auth/forgot-password", "/api/auth/reset-password", "/api/auth/signup", "/api/auth/login"]
+  const publicPaths = ["/", "/login", "/signup", "/forgot-password", "/reset-password", "/verify-email", "/auth", "/about", "/contact", "/blog", "/help", "/pricing", "/features", "/solutions", "/faq", "/terms", "/privacy", "/cancellation-policy", "/refund-policy", "/reader", "/document-generator", "/offline", "/api/auth/callback", "/api/auth/forgot-password", "/api/auth/reset-password", "/api/auth/signup", "/api/auth/login", "/api/csp-report"]
   if (publicPaths.includes(path)) return true
   if (path.startsWith("/auth/")) return true
   if (path.startsWith("/api/") && !path.startsWith("/api/documents") && !path.startsWith("/api/billing")) return true
