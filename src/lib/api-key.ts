@@ -265,6 +265,10 @@ export function requiresApiKeyPermission(pathname: string): string[] | null {
     // Health is public (no permission required)
     "/api/health": [],
     "/api/health/": [],
+
+    // CSP reports are sent by browsers without auth - must be public
+    "/api/csp-report": null,
+    "/api/csp-report/": null,
   }
 
   // Pre-sorted permission patterns (longest first) for longest-prefix matching.

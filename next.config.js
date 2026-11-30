@@ -83,13 +83,13 @@ const nextConfig = {
       {
         source: "/:path*",
         headers: [
-          { key: "Cache-Control", value: "public, max-age=0, must-revalidate, stale-while-revalidate=300" },
+          { key: "Cache-Control", value: "no-store, must-revalidate" },
           { key: "X-DNS-Prefetch-Control", value: "on" },
           ...securityHeaders,
         ],
       },
       {
-        source: "/:path*\.(js|css|woff|woff2|png|jpg|jpeg|gif|webp|avif|ico|svg)",
+        source: "/:path*\\.(js|css|woff|woff2|png|jpg|jpeg|gif|webp|avif|ico|svg)",
         headers: [
           { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
         ],
@@ -104,7 +104,7 @@ const nextConfig = {
           },
         ],
         headers: [
-          { key: "Cache-Control", value: "public, max-age=0, must-revalidate, stale-while-revalidate=300" },
+          { key: "Cache-Control", value: "no-store, must-revalidate" },
         ],
       },
       {
