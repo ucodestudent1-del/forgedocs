@@ -1,6 +1,4 @@
-export const metadata = {
-  title: "Offline - ForgeDocs",
-}
+import { RetryButton } from "./retry-button"
 
 export default function OfflinePage() {
   return (
@@ -17,12 +15,7 @@ export default function OfflinePage() {
         <p className="text-muted-foreground mb-6">
           ForgeDocs works best with an internet connection. Some features may be limited while offline.
         </p>
-        <button
-          onClick={() => window.location.reload()}
-          className="px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90 transition-colors"
-        >
-          Try again
-        </button>
+        <RetryButton />
       </div>
     </div>
   )

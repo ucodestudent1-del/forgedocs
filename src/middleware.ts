@@ -23,22 +23,11 @@ async function ensureEnvValidated(): Promise<void> {
   }
 }
 
-function generateCspNonce(): string {
-  const bytes = new Uint8Array(16)
-  crypto.getRandomValues(bytes)
-  return btoa(String.fromCharCode(...bytes))
-}
-
-function buildCspHeader(nonce: string): string {
-  const scriptSrc = [
-    "'self'",
-    `'nonce-${nonce}'`,
-    ...(process.env.NODE_ENV === "development" ? ["'unsafe-eval'"] : []),
-  ].join(" ")
+function buildCspHeader(): string {
   return [
     "default-src 'self'",
-    `script-src ${scriptSrc}`,
-    `style-src 'self' 'nonce-${nonce}'`,
+    "script-src 'self'",
+    "style-src 'self'",
     "img-src 'self' data: https:",
     "font-src 'self'",
     "connect-src 'self' https: wss:",
@@ -48,11 +37,11 @@ function buildCspHeader(nonce: string): string {
   ].join("; ")
 }
 
-function buildCspReportOnlyHeader(nonce: string): string {
+function buildCspReportOnlyHeader(): string {
   return [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' https:`,
-    `style-src 'self' 'nonce-${nonce}' https:`,
+    "script-src 'self' https:",
+    "style-src 'self' https:",
     "img-src 'self' data: https:",
     "font-src 'self' https:",
     "connect-src 'self' https: wss:",
@@ -78,21 +67,9 @@ type MiddlewareFn = (request: NextRequest, response: NextResponse) => Promise<Ne
 // ============================================================================
 
 async function withCspNonce(request: NextRequest, response: NextResponse): Promise<void> {
-  const cspNonce = generateCspNonce()
-
   // Set CSP headers on the response
-  response.headers.set("x-csp-nonce", cspNonce)
-  response.headers.set("Content-Security-Policy", buildCspHeader(cspNonce))
-  response.headers.set("Content-Security-Policy-Report-Only", buildCspReportOnlyHeader(cspNonce))
-
-  // Set nonce in a cookie so the layout can read it via headers()
-  response.cookies.set("csp-nonce", cspNonce, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: 60 * 60, // 1 hour
-  })
+  response.headers.set("Content-Security-Policy", buildCspHeader())
+  response.headers.set("Content-Security-Policy-Report-Only", buildCspReportOnlyHeader())
 }
 
 async function withRedirectLoopProtection(request: NextRequest, response: NextResponse): Promise<NextResponse | void> {

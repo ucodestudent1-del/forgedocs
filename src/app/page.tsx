@@ -38,8 +38,6 @@ export const metadata: Metadata = {
 
 export const revalidate = 3600
 
-import { headers } from "next/headers"
-
 import {
   FileText,
   Zap,
@@ -56,9 +54,7 @@ import {
   Rocket,
 } from "lucide-react"
 
-export default async function LandingPage() {
-  const headersList = await headers()
-  const nonce = headersList.get("x-csp-nonce")
+export default function LandingPage() {
 
   return (
     <div className="flex flex-col [scroll-behavior:smooth]">
@@ -567,7 +563,6 @@ export default async function LandingPage() {
 
       <script
         type="application/ld+json"
-        nonce={nonce || undefined}
         dangerouslySetInnerHTML={{
           __html: JSON.stringify({
             "@context": "https://schema.org",

@@ -7,7 +7,6 @@ import { ThemeProvider } from "@/components/theme/ThemeProvider"
 import { ThemeInitializer } from "@/components/theme/ThemeInitializer"
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary"
 import { CookieConsentProvider } from "@/components/ui/cookie-consent"
-import { headers } from "next/headers"
 import { CommandPalette } from "@/components/ui/CommandPalette"
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans", display: "swap" })
 const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"
@@ -93,7 +92,7 @@ export const metadata: Metadata = {
   },
 }
 
-async function JsonLdScript({ nonce }: { nonce?: string }) {
+async function JsonLdScript() {
   const jsonLd = [
     {
       "@context": "https://schema.org",
@@ -158,7 +157,6 @@ async function JsonLdScript({ nonce }: { nonce?: string }) {
           <script
             key={i}
             type="application/ld+json"
-          nonce={nonce || undefined}
             dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
           />
       ))}
@@ -171,8 +169,6 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode
 }) {
-  const headersList = await headers()
-  const nonce = headersList.get("x-csp-nonce") || undefined
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
@@ -188,23 +184,9 @@ export default async function RootLayout({
         <link rel="alternate" href={`${appUrl}/zh`} hrefLang="zh" />
         <link rel="alternate" href={`${appUrl}/ja`} hrefLang="ja" />
         <link rel="alternate" href={appUrl} hrefLang="x-default" />
-        <JsonLdScript nonce={nonce || undefined} />
+        <JsonLdScript />
         {/* Service worker registration */}
-        <script
-          id="sw-register"
-          nonce={nonce || undefined}
-          dangerouslySetInnerHTML={{
-            __html: `
-              if ('serviceWorker' in navigator) {
-                window.addEventListener('load', () => {
-                  navigator.serviceWorker.register('/sw.js', { scope: '/' })
-                    .then((reg) => console.log('SW registered: ', reg))
-                    .catch((err) => console.log('SW registration failed: ', err))
-                })
-              }
-            `,
-          }}
-        />
+        <script id="sw-register" src="/js/sw-register.js" async />
       </head>
       <body className={`${inter.variable} font-sans antialiased bg-background text-foreground`}>
         <a href="#main-content" className="sr-only focus:not-sr-only focus-visible:absolute focus-visible:top-4 focus-visible:left-4 focus-visible:z-50 focus-visible:px-4 focus-visible:py-2 focus-visible:bg-primary focus-visible:text-primary-foreground focus-visible:rounded-md focus-visible:outline-none">
